@@ -1,4 +1,7 @@
-# Nexora
+# NEXORA
+
+**Together, Independently.** — THE OPEN FORGE.
+Independent instances. Connected developers. Open collaboration.
 
 Nexora is a lightweight, decentralized, federated Git forge. Every person or organization can run an independent instance, while repositories, issues, and pull requests are exchanged between instances using the open **Nexora Protocol (NP/1)**.
 
