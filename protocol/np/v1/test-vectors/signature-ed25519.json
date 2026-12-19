@@ -1,0 +1,14 @@
+{
+  "description": "Ed25519 HTTP request signature using the RFC 8032 test key seed 9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+  "method": "POST",
+  "url": "https://a.example/federation/v1/inbox",
+  "externalOrigin": "https://a.example",
+  "publicKey": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+  "date": "Sat, 19 Dec 2026 00:00:00 GMT",
+  "nonce": "loDdTjnw8nK-TCy1vai0Dw",
+  "contentDigest": "sha-256=:/nu8v1/lnd3GRweL+kKgBy6oZCbbJL9F7umDfCrsYYk=:",
+  "signatureInput": "sig1=(\"@method\" \"@target-uri\" \"@authority\" \"content-digest\" \"date\" \"nexora-nonce\");created=1797638400;expires=1797638700;keyid=\"https://a.example/federation/v1/keys/instance#key-1\";alg=\"ed25519\"",
+  "signature": "sig1=:l0Bnd+JAQUyyonnYpupAszZAamb5o3OjSHvydGnST+lHadwMsbkqvXjznyM4vFtU82Hm4bATZNIvcswrB+KVCQ==:",
+  "body": "{\"id\":\"https://a.example/federation/v1/events/0195f0f3-7c1e-7b2a-9d3e-1a2b3c4d5e6f\",\"version\":\"np/1\",\"kind\":\"activity\",\"type\":\"issue.comment\",\"actor\":\"https://a.example/users/alice\",\"origin\":\"https://a.example\",\"object\":\"https://b.example/bob/project/issues/12\",\"published\":\"2026-12-19T00:00:00Z\",\"visibility\":\"public\",\"to\":[\"https://b.example\"],\"payload\":{\"body\":\"hello\"}}",
+  "verifyAt": "2026-12-19T00:00:00Z"
+}

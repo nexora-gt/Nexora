@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexora.dev/protocol/np/v1/schema/repository.schema.json",
+  "title": "NP/1 Repository Document",
+  "type": "object",
+  "required": [
+    "id",
+    "type",
+    "owner",
+    "name",
+    "visibility",
+    "defaultBranch",
+    "cloneUrl",
+    "createdAt",
+    "updatedAt"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uri"
+    },
+    "type": {
+      "const": "Repository"
+    },
+    "owner": {
+      "type": "string",
+      "format": "uri"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,99}$"
+    },
+    "description": {
+      "type": "string"
+    },
+    "visibility": {
+      "type": "string",
+      "enum": ["public", "private"]
+    },
+    "defaultBranch": {
+      "type": "string",
+      "minLength": 1
+    },
+    "cloneUrl": {
+      "type": "string",
+      "format": "uri"
+    },
+    "forkedFrom": {
+      "type": ["string", "null"],
+      "format": "uri"
+    },
+    "acceptRemoteContributions": {
+      "type": "boolean"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexora.dev/protocol/np/v1/schema/event.schema.json",
+  "title": "NP/1 Event Envelope",
+  "type": "object",
+  "required": [
+    "id",
+    "version",
+    "kind",
+    "type",
+    "actor",
+    "origin",
+    "object",
+    "published",
+    "visibility",
+    "to",
+    "payload"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https?://.+/federation/v1/events/[A-Za-z0-9._~-]+$"
+    },
+    "version": {
+      "const": "np/1"
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["activity", "event"]
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "actor.create",
+        "actor.update",
+        "actor.delete",
+        "repository.create",
+        "repository.update",
+        "repository.delete",
+        "repository.grant",
+        "repository.revoke",
+        "repository.revoke.ack",
+        "repository.follow",
+        "repository.unfollow",
+        "issue.create",
+        "issue.update",
+        "issue.close",
+        "issue.reopen",
+        "issue.comment",
+        "issue.delete",
+        "pull_request.create",
+        "pull_request.update",
+        "pull_request.review",
+        "pull_request.merge",
+        "pull_request.close"
+      ]
+    },
+    "actor": {
+      "type": "string",
+      "format": "uri"
+    },
+    "origin": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https?://[^/]+$"
+    },
+    "object": {
+      "type": "string",
+      "format": "uri"
+    },
+    "published": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "visibility": {
+      "type": "string",
+      "enum": ["public", "private"]
+    },
+    "to": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uri",
+        "pattern": "^https?://[^/]+$"
+      },
+      "uniqueItems": true
+    },
+    "causationId": {
+      "type": ["string", "null"],
+      "format": "uri"
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,41 @@
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-nexora}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nexora}
+      POSTGRES_DB: ${POSTGRES_DB:-nexora}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-nexora} -d $${POSTGRES_DB:-nexora}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  nexora:
+    build: .
+    environment:
+      NEXORA_EXTERNAL_URL: ${NEXORA_EXTERNAL_URL:-http://localhost:8080}
+      NEXORA_LISTEN_ADDR: 0.0.0.0:8080
+      NEXORA_DATABASE_URL: postgres://${POSTGRES_USER:-nexora}:${POSTGRES_PASSWORD:-nexora}@db:5432/${POSTGRES_DB:-nexora}?sslmode=disable
+      NEXORA_DATA_DIR: /var/lib/nexora
+      NEXORA_INSTANCE_NAME: ${NEXORA_INSTANCE_NAME:-Nexora}
+      NEXORA_REGISTRATION_ENABLED: ${NEXORA_REGISTRATION_ENABLED:-true}
+      NEXORA_FEDERATION_ALLOW_PRIVATE_NETWORKS: "false"
+      NEXORA_TRUSTED_PROXIES: ${NEXORA_TRUSTED_PROXIES:-127.0.0.1/32,::1/128}
+      NEXORA_RELAY_URL: ${NEXORA_RELAY_URL:-}
+      NEXORA_RELAY_REGISTRATION_TOKEN: ${NEXORA_RELAY_REGISTRATION_TOKEN:-}
+    ports:
+      - "${NEXORA_PORT:-8080}:8080"
+    volumes:
+      - nexora-data:/var/lib/nexora
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  nexora-data:

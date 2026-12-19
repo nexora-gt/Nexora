@@ -1,0 +1,10 @@
+.git
+.gitignore
+web/node_modules
+web/dist
+data
+var
+bin
+*.exe
+.env
+*.local

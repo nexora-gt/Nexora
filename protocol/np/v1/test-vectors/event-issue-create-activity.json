@@ -1,0 +1,17 @@
+{
+  "id": "https://a.example/federation/v1/events/0195f0f3-7c1e-7b2a-9d3e-1a2b3c4d5e6f",
+  "version": "np/1",
+  "kind": "activity",
+  "type": "issue.create",
+  "actor": "https://a.example/users/alice",
+  "origin": "https://a.example",
+  "object": "https://b.example/bob/project",
+  "published": "2026-12-19T00:00:00Z",
+  "visibility": "public",
+  "to": ["https://b.example"],
+  "causationId": null,
+  "payload": {
+    "title": "Support draft pull requests",
+    "body": "It would help to mark a PR as draft before review."
+  }
+}

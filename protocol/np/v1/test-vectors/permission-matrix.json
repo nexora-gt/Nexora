@@ -1,0 +1,61 @@
+{
+  "version": "np/1",
+  "cases": [
+    {
+      "name": "anonymous can read public repository",
+      "subject": "anonymous",
+      "role": "none",
+      "repositoryVisibility": "public",
+      "action": "repo.read",
+      "allowed": true
+    },
+    {
+      "name": "anonymous cannot read private repository",
+      "subject": "anonymous",
+      "role": "none",
+      "repositoryVisibility": "private",
+      "action": "repo.read",
+      "allowed": false
+    },
+    {
+      "name": "read grant can clone private repository",
+      "subject": "remote-actor",
+      "role": "read",
+      "repositoryVisibility": "private",
+      "action": "git.fetch",
+      "allowed": true
+    },
+    {
+      "name": "read grant cannot push",
+      "subject": "remote-actor",
+      "role": "read",
+      "repositoryVisibility": "private",
+      "action": "git.push",
+      "allowed": false
+    },
+    {
+      "name": "write grant can push",
+      "subject": "remote-actor",
+      "role": "write",
+      "repositoryVisibility": "private",
+      "action": "git.push",
+      "allowed": true
+    },
+    {
+      "name": "remote actor can never administer",
+      "subject": "remote-actor",
+      "role": "write",
+      "repositoryVisibility": "private",
+      "action": "repo.admin",
+      "allowed": false
+    },
+    {
+      "name": "owner can administer",
+      "subject": "local-owner",
+      "role": "owner",
+      "repositoryVisibility": "private",
+      "action": "repo.admin",
+      "allowed": true
+    }
+  ]
+}

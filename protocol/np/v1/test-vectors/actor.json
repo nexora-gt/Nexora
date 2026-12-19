@@ -1,0 +1,21 @@
+{
+  "id": "https://forge.example/users/alice",
+  "type": "Actor",
+  "kind": "user",
+  "username": "alice",
+  "domain": "forge.example",
+  "displayName": "Alice",
+  "bio": "Building a federated forge.",
+  "avatarUrl": "",
+  "instance": "https://forge.example",
+  "createdAt": "2026-12-19T00:00:00Z",
+  "publicKeys": [
+    {
+      "id": "https://forge.example/users/alice#key-1",
+      "algorithm": "ed25519",
+      "publicKey": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+      "createdAt": "2026-12-19T00:00:00Z",
+      "revokedAt": null
+    }
+  ]
+}

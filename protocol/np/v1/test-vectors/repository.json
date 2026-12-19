@@ -1,0 +1,14 @@
+{
+  "id": "https://forge.example/alice/project",
+  "type": "Repository",
+  "owner": "https://forge.example/users/alice",
+  "name": "project",
+  "description": "An example repository.",
+  "visibility": "public",
+  "defaultBranch": "main",
+  "cloneUrl": "https://forge.example/alice/project.git",
+  "forkedFrom": null,
+  "acceptRemoteContributions": true,
+  "createdAt": "2026-12-19T00:00:00Z",
+  "updatedAt": "2026-12-19T00:00:00Z"
+}

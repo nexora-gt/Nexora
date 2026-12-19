@@ -1,0 +1,27 @@
+# Cloudflare Tunnel ingress for a Nexora instance.
+#
+# Prerequisites:
+#   1. cloudflared tunnel login
+#   2. cloudflared tunnel create nexora
+#   3. Route a public hostname to this tunnel:
+#        cloudflared tunnel route dns nexora forge.example
+#   4. Set Nexora's external_url to https://forge.example and listen_addr to
+#      127.0.0.1:8080 (or 0.0.0.0:8080 when Nexora runs in a container).
+#
+# Run with: cloudflared tunnel --config cloudflared.yml run nexora
+#
+# The tunnel forwards plain HTTP from cloudflared to the local Nexora process;
+# Cloudflare terminates TLS at the edge. Keep external_url as https:// so
+# cookies, WebAuthn RP ID, federation signatures, and generated URLs all use
+# the public HTTPS origin.
+
+tunnel: <TUNNEL-UUID>
+credentials-file: /etc/cloudflared/<TUNNEL-UUID>.json
+
+ingress:
+  - hostname: forge.example
+    service: http://127.0.0.1:8080
+    originRequest:
+      connectTimeout: 30s
+      tcpKeepAlive: 30s
+  - service: http_status:404

@@ -1,0 +1,23 @@
+{
+  "protocol": "np/1",
+  "software": "nexora",
+  "version": "0.1.0",
+  "instance": {
+    "origin": "https://forge.example",
+    "name": "Forge Example",
+    "keyId": "https://forge.example/federation/v1/keys/instance#key-1",
+    "publicKey": {
+      "algorithm": "ed25519",
+      "publicKey": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo="
+    }
+  },
+  "endpoints": {
+    "inbox": "https://forge.example/federation/v1/inbox",
+    "events": "https://forge.example/federation/v1/events/{id}",
+    "gitCapabilities": "https://forge.example/federation/v1/git/bundles"
+  },
+  "limits": {
+    "maxBodyBytes": 1048576,
+    "privateCacheTtlSeconds": 86400
+  }
+}

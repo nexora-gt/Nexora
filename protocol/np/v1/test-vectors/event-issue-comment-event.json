@@ -1,0 +1,21 @@
+{
+  "id": "https://b.example/federation/v1/events/0195f0f3-8a2b-7c3d-9e4f-2b3c4d5e6a7b",
+  "version": "np/1",
+  "kind": "event",
+  "type": "issue.comment",
+  "actor": "https://a.example/users/alice",
+  "origin": "https://b.example",
+  "object": "https://b.example/bob/project/issues/12",
+  "published": "2026-12-19T00:01:00Z",
+  "visibility": "public",
+  "to": ["https://a.example"],
+  "causationId": "https://a.example/federation/v1/events/0195f0f3-7c1e-7b2a-9d3e-1a2b3c4d5e6f",
+  "payload": {
+    "body": "Looks good to me.",
+    "comment": {
+      "id": "https://b.example/bob/project/issues/12#comment-0195f0f3-8a2b-7c3d-9e4f-2b3c4d5e6a7c",
+      "author": "https://a.example/users/alice",
+      "createdAt": "2026-12-19T00:01:00Z"
+    }
+  }
+}

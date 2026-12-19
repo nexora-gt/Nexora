@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexora.dev/protocol/np/v1/schema/discovery.schema.json",
+  "title": "NP/1 Instance Discovery Document",
+  "type": "object",
+  "required": ["protocol", "software", "version", "instance", "endpoints"],
+  "properties": {
+    "protocol": {
+      "const": "np/1"
+    },
+    "software": {
+      "type": "string",
+      "minLength": 1
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "instance": {
+      "type": "object",
+      "required": ["origin", "name", "keyId", "publicKey"],
+      "properties": {
+        "origin": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https?://[^/]+$"
+        },
+        "name": {
+          "type": "string"
+        },
+        "keyId": {
+          "type": "string",
+          "format": "uri"
+        },
+        "publicKey": {
+          "type": "object",
+          "required": ["algorithm", "publicKey"],
+          "properties": {
+            "algorithm": {
+              "const": "ed25519"
+            },
+            "publicKey": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    },
+    "endpoints": {
+      "type": "object",
+      "required": ["inbox", "events"],
+      "properties": {
+        "inbox": {
+          "type": "string",
+          "format": "uri"
+        },
+        "events": {
+          "type": "string",
+          "format": "uri"
+        },
+        "gitCapabilities": {
+          "type": "string",
+          "format": "uri"
+        }
+      },
+      "additionalProperties": true
+    },
+    "limits": {
+      "type": "object",
+      "properties": {
+        "maxBodyBytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "privateCacheTtlSeconds": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

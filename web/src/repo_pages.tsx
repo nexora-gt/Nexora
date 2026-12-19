@@ -1,0 +1,3323 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Link, NavLink, Outlet, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
+import { api, errorMessage } from './api'
+import { useAuth } from './auth'
+import {
+  ActorLink,
+  CopyButton,
+  EmptyState,
+  ErrorBanner,
+  LoadingBlock,
+  PageHeader,
+  PatchView,
+  StateBadge,
+  SuccessBanner,
+  TextBlock,
+  VisibilityBadge,
+  formatDate,
+  timeAgo,
+} from './components'
+import type {
+  BlobResponse,
+  Branch,
+  CommitDetailResponse,
+  CommitSummary,
+  FileDiff,
+  Issue,
+  IssueComment,
+  IssueTemplate,
+  Label,
+  Member,
+  Milestone,
+  PullDiffResponse,
+  PullRequest,
+  Release,
+  ReleaseAsset,
+  Repository,
+  Review,
+  TreeEntry,
+  Webhook,
+  WebhookDelivery,
+} from './types'
+
+export interface RepoContextValue {
+  repo: Repository
+  reloadRepo: () => Promise<void>
+  canWrite: boolean
+  canAdmin: boolean
+  role: string
+}
+
+export function useRepo(): RepoContextValue {
+  return useOutletContext<RepoContextValue>()
+}
+
+function repoApi(owner: string, repo: string): string {
+  return `/api/v1/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`
+}
+
+function shortSHA(sha: string): string {
+  return sha ? sha.slice(0, 8) : ''
+}
+
+function formatBytes(size: number): string {
+  if (size < 1024) return `${size} B`
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function decodeBranch(raw: string | undefined, fallback: string): string {
+  if (!raw) return fallback
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}
+
+export function RepoLayout() {
+  const { owner = '', repo: repoName = '' } = useParams()
+  const { actor } = useAuth()
+  const [repo, setRepo] = useState<Repository | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [subscription, setSubscription] = useState({ watching: false, watchers: 0 })
+  const [watchBusy, setWatchBusy] = useState(false)
+  const [star, setStar] = useState({ starred: false, count: 0 })
+  const [starBusy, setStarBusy] = useState(false)
+
+  const load = useCallback(async () => {
+    try {
+      const data = await api.get<Repository>(repoApi(owner, repoName))
+      setRepo(data)
+      setError(null)
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [owner, repoName])
+
+  useEffect(() => {
+    setLoading(true)
+    setRepo(null)
+    void load()
+  }, [load])
+
+  const loadSubscription = useCallback(async () => {
+    if (!actor) {
+      setSubscription({ watching: false, watchers: 0 })
+      return
+    }
+    try {
+      const data = await api.get<{ watching: boolean; watchers: number }>(
+        `/api/v1/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/subscription`,
+      )
+      setSubscription({ watching: data.watching, watchers: data.watchers })
+    } catch {
+      setSubscription({ watching: false, watchers: 0 })
+    }
+  }, [actor, owner, repoName])
+
+  useEffect(() => {
+    void loadSubscription()
+  }, [loadSubscription])
+
+  async function toggleWatch() {
+    setWatchBusy(true)
+    try {
+      const path = `/api/v1/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/subscription`
+      const data = subscription.watching
+        ? await api.delete<{ watching: boolean; watchers: number }>(path)
+        : await api.put<{ watching: boolean; watchers: number }>(path)
+      setSubscription({ watching: data.watching, watchers: data.watchers })
+    } catch {
+      await loadSubscription()
+    } finally {
+      setWatchBusy(false)
+    }
+  }
+
+  const loadStar = useCallback(async () => {
+    try {
+      const data = await api.get<{ starred: boolean; count: number }>(
+        `/api/v1/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/star`,
+      )
+      setStar({ starred: data.starred, count: data.count })
+    } catch {
+      setStar({ starred: false, count: repo?.stars || 0 })
+    }
+  }, [owner, repoName, repo?.stars])
+
+  useEffect(() => {
+    void loadStar()
+  }, [loadStar])
+
+  async function toggleStar() {
+    if (!actor) return
+    setStarBusy(true)
+    try {
+      const path = `/api/v1/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/star`
+      const data = star.starred
+        ? await api.delete<{ starred: boolean; count: number }>(path)
+        : await api.post<{ starred: boolean; count: number }>(path)
+      setStar({ starred: data.starred, count: data.count })
+    } catch {
+      await loadStar()
+    } finally {
+      setStarBusy(false)
+    }
+  }
+
+  if (loading) return <LoadingBlock />
+  if (error || !repo) {
+    return (
+      <EmptyState title="Repository not found">
+        <p className="muted">{error || 'It may be private, or it may not exist.'}</p>
+      </EmptyState>
+    )
+  }
+
+  const role = repo.viewerRole || 'none'
+  const canWrite = role === 'owner' || role === 'admin' || role === 'write'
+  const canAdmin = role === 'owner' || role === 'admin'
+  const base = `/${repo.owner.username}/${repo.name}`
+
+  const context: RepoContextValue = {
+    repo,
+    reloadRepo: load,
+    canWrite,
+    canAdmin,
+    role,
+  }
+
+  return (
+    <div>
+      <header className="repo-header card">
+        <div className="repo-title-row">
+          <div className="repo-title">
+            <span className="repo-owner">{repo.owner.username}</span>
+            <span className="slash">/</span>
+            <Link to={base} className="repo-name">
+              {repo.name}
+            </Link>
+            <VisibilityBadge visibility={repo.visibility} />
+            {repo.archived ? <span className="badge badge-state-closed">archived</span> : null}
+          </div>
+          <div className="repo-header-actions">
+            {actor ? (
+              <button type="button" className={star.starred ? 'btn btn-small btn-primary' : 'btn btn-small'} onClick={toggleStar} disabled={starBusy}>
+                {star.starred ? '★ Starred' : '☆ Star'} · {star.count}
+              </button>
+            ) : (
+              <span className="instance-pill">☆ {star.count}</span>
+            )}
+            {actor ? (
+              <button type="button" className={subscription.watching ? 'btn btn-small' : 'btn btn-small btn-primary'} onClick={toggleWatch} disabled={watchBusy}>
+                {subscription.watching ? 'Unwatch' : 'Watch'} · {subscription.watchers}
+              </button>
+            ) : null}
+            <span className="instance-pill">{repo.owner.domain}</span>
+          </div>
+        </div>
+        {repo.description ? <p className="muted">{repo.description}</p> : null}
+        {repo.homepageUrl ? <p className="small"><a href={repo.homepageUrl} target="_blank" rel="noreferrer">Homepage ↗</a></p> : null}
+        {repo.topics && repo.topics.length > 0 ? (
+          <div className="topic-list">
+            {repo.topics.map((topic) => (
+              <Link key={topic} to={`/search?q=${encodeURIComponent(topic)}&type=repositories`} className="badge topic-badge">
+                #{topic}
+              </Link>
+            ))}
+          </div>
+        ) : null}
+        <div className="clone-bar">
+          <code>git clone {repo.cloneUrl}</code>
+          <CopyButton value={`git clone ${repo.cloneUrl}`} label="Copy clone URL" />
+        </div>
+        <nav className="repo-tabs" aria-label="Repository navigation">
+          <NavLink to={base} end className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>
+            Overview
+          </NavLink>
+          <NavLink
+            to={`${base}/tree/${encodeURIComponent(repo.defaultBranch)}`}
+            className={({ isActive }) => (isActive ? 'tab active' : 'tab')}
+          >
+            Code
+          </NavLink>
+          <NavLink to={`${base}/issues`} className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>
+            Issues
+          </NavLink>
+          <NavLink to={`${base}/pulls`} className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>
+            Pull requests
+          </NavLink>
+          <NavLink to={`${base}/releases`} className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>
+            Releases
+          </NavLink>
+          <NavLink to={`${base}/wiki`} className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>
+            Wiki
+          </NavLink>
+          {canAdmin ? (
+            <NavLink to={`${base}/settings`} className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>
+              Settings
+            </NavLink>
+          ) : null}
+        </nav>
+      </header>
+      <Outlet context={context} />
+    </div>
+  )
+}
+
+export function RepoOverview() {
+  const { repo } = useRepo()
+  const { actor } = useAuth()
+  const navigate = useNavigate()
+  const [readme, setReadme] = useState<string | null>(null)
+  const [readmeError, setReadmeError] = useState<string | null>(null)
+  const [commits, setCommits] = useState<CommitSummary[]>([])
+  const [forkBusy, setForkBusy] = useState(false)
+  const base = repoApi(repo.owner.username, repo.name)
+
+  async function forkRepository() {
+    const name = window.prompt('Fork repository name', `${repo.name}-fork`)
+    if (!name) return
+    setForkBusy(true)
+    try {
+      const fork = await api.post<Repository>(`${base}/forks`, { name: name.trim() })
+      navigate(`/${fork.owner.username}/${fork.name}`)
+    } catch (err) {
+      window.alert(errorMessage(err))
+    } finally {
+      setForkBusy(false)
+    }
+  }
+
+  useEffect(() => {
+    let cancelled = false
+    api
+      .get<BlobResponse>(`${base}/blob?ref=${encodeURIComponent(repo.defaultBranch)}&path=README.md`)
+      .then((data) => {
+        if (cancelled) return
+        if (data.binary) {
+          setReadmeError('README.md is binary and cannot be displayed.')
+        } else {
+          setReadme(data.content || '')
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setReadme(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [base, repo.defaultBranch])
+
+  useEffect(() => {
+    let cancelled = false
+    api
+      .get<{ commits: CommitSummary[] }>(`${base}/commits?ref=${encodeURIComponent(repo.defaultBranch)}&limit=8`)
+      .then((data) => {
+        if (!cancelled) setCommits(data.commits || [])
+      })
+      .catch(() => {
+        if (!cancelled) setCommits([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [base, repo.defaultBranch])
+
+  return (
+    <div className="overview-grid">
+      <div>
+        <section className="card">
+          <div className="section-head">
+            <h2>README.md</h2>
+            <Link to={`/${repo.owner.username}/${repo.name}/tree/${encodeURIComponent(repo.defaultBranch)}`} className="btn btn-small">
+              Browse code
+            </Link>
+          </div>
+          {readmeError ? <p className="muted">{readmeError}</p> : null}
+          {readme !== null ? (
+            <div className="readme-box">
+              <TextBlock text={readme} />
+            </div>
+          ) : (
+            <p className="muted">No README.md found on the default branch.</p>
+          )}
+        </section>
+        <section className="card">
+          <div className="section-head">
+            <h2>Recent commits</h2>
+            <span className="instance-pill">{repo.defaultBranch}</span>
+          </div>
+          {commits.length === 0 ? (
+            <p className="muted">No commits yet.</p>
+          ) : (
+            <ul className="commit-list">
+              {commits.map((commit) => (
+                <li key={commit.sha}>
+                  <Link to={`/${repo.owner.username}/${repo.name}/commit/${commit.sha}`} className="list-title">
+                    {commit.subject}
+                  </Link>
+                  <div className="muted small">
+                    <code>{shortSHA(commit.sha)}</code> · {commit.authorName} · {timeAgo(commit.authorDate)}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+      <aside className="card about-card">
+        <h2>About</h2>
+        <p>{repo.description || 'No description provided.'}</p>
+        <dl className="meta-list">
+          <div>
+            <dt>Owner</dt>
+            <dd>
+              <Link to={`/users/${repo.owner.username}`}>{repo.owner.username}</Link>
+            </dd>
+          </div>
+          <div>
+            <dt>Default branch</dt>
+            <dd>
+              <code>{repo.defaultBranch}</code>
+            </dd>
+          </div>
+          <div>
+            <dt>Visibility</dt>
+            <dd>
+              <VisibilityBadge visibility={repo.visibility} />
+            </dd>
+          </div>
+          {repo.forkedFrom ? (
+            <div>
+              <dt>Forked from</dt>
+              <dd className="mono-wrap">{repo.forkedFrom}</dd>
+            </div>
+          ) : null}
+          <div>
+            <dt>Updated</dt>
+            <dd>{timeAgo(repo.updatedAt)}</dd>
+          </div>
+        </dl>
+        <div className="quick-start">
+          <h3>Clone</h3>
+          <code className="code-block">git clone {repo.cloneUrl}</code>
+        </div>
+        {actor ? (
+          <div className="quick-start">
+            <h3>Fork</h3>
+            <button type="button" className="btn btn-small" onClick={forkRepository} disabled={forkBusy}>
+              {forkBusy ? 'Forking…' : 'Fork repository'}
+            </button>
+          </div>
+        ) : null}
+      </aside>
+    </div>
+  )
+}
+
+export function RepoTreePage() {
+  const { repo } = useRepo()
+  const params = useParams()
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const branch = decodeBranch(params['*'], repo.defaultBranch) || repo.defaultBranch
+  const currentPath = searchParams.get('path') || ''
+  const base = repoApi(repo.owner.username, repo.name)
+  const [branches, setBranches] = useState<Branch[]>([])
+  const [entries, setEntries] = useState<TreeEntry[]>([])
+  const [empty, setEmpty] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    api
+      .get<{ branches: Branch[] }>(`${base}/branches`)
+      .then((data) => setBranches(data.branches || []))
+      .catch(() => setBranches([]))
+  }, [base])
+
+  useEffect(() => {
+    setLoading(true)
+    setError(null)
+    const query = new URLSearchParams({ ref: branch })
+    if (currentPath) query.set('path', currentPath)
+    api
+      .get<{ entries: TreeEntry[]; empty?: boolean }>(`${base}/tree?${query.toString()}`)
+      .then((data) => {
+        setEntries(data.entries || [])
+        setEmpty(Boolean(data.empty))
+      })
+      .catch((err) => setError(errorMessage(err)))
+      .finally(() => setLoading(false))
+  }, [base, branch, currentPath])
+
+  const repoBase = `/${repo.owner.username}/${repo.name}`
+  const segments = currentPath ? currentPath.split('/') : []
+
+  function goToBranch(nextBranch: string) {
+    navigate(`${repoBase}/tree/${encodeURIComponent(nextBranch)}`)
+  }
+
+  function buildPath(index: number): string {
+    return segments.slice(0, index + 1).join('/')
+  }
+
+  return (
+    <div>
+      <div className="tree-toolbar">
+        <select value={branch} onChange={(e) => goToBranch(e.target.value)} aria-label="Branch">
+          {branches.length === 0 ? <option value={branch}>{branch}</option> : null}
+          {branches.map((b) => (
+            <option key={b.name} value={b.name}>
+              {b.name}
+            </option>
+          ))}
+        </select>
+        <nav className="breadcrumbs" aria-label="Breadcrumb">
+          <Link to={`${repoBase}/tree/${encodeURIComponent(branch)}`}>{repo.name}</Link>
+          {segments.map((segment, index) => (
+            <span key={`${segment}-${index}`}>
+              <span className="slash">/</span>
+              <Link to={`${repoBase}/tree/${encodeURIComponent(branch)}?path=${encodeURIComponent(buildPath(index))}`}>
+                {segment}
+              </Link>
+            </span>
+          ))}
+        </nav>
+        <Link to={`${repoBase}/search`} className="btn btn-small">
+          Search code
+        </Link>
+      </div>
+
+      <ErrorBanner message={error} />
+      {loading ? (
+        <LoadingBlock />
+      ) : empty ? (
+        <EmptyState title="This repository is empty">
+          <p className="muted">Push your first commit to get started.</p>
+          <pre className="code-block">{`git init -b ${repo.defaultBranch}
+git remote add origin ${repo.cloneUrl}
+git add .
+git commit -m "Initial commit"
+git push -u origin ${repo.defaultBranch}`}</pre>
+        </EmptyState>
+      ) : (
+        <div className="card table-card">
+          {currentPath ? (
+            <div className="tree-entry">
+              <Link
+                to={
+                  segments.length > 1
+                    ? `${repoBase}/tree/${encodeURIComponent(branch)}?path=${encodeURIComponent(segments.slice(0, -1).join('/'))}`
+                    : `${repoBase}/tree/${encodeURIComponent(branch)}`
+                }
+                className="tree-name"
+              >
+                ..
+              </Link>
+            </div>
+          ) : null}
+          {entries.map((entry) => {
+            const isDir = entry.type === 'tree'
+            const link = isDir
+              ? `${repoBase}/tree/${encodeURIComponent(branch)}?path=${encodeURIComponent(entry.path)}`
+              : `${repoBase}/blob/${encodeURIComponent(branch)}?path=${encodeURIComponent(entry.path)}`
+            return (
+              <div className="tree-entry" key={entry.oid + entry.path}>
+                <span className={`file-icon ${isDir ? 'dir' : 'file'}`} aria-hidden="true">
+                  {isDir ? '▸' : '·'}
+                </span>
+                <Link to={link} className="tree-name">
+                  {entry.name}
+                </Link>
+                <span className="muted tree-size">{isDir ? '' : formatBytes(entry.size)}</span>
+              </div>
+            )
+          })}
+          {entries.length === 0 ? <div className="empty-state">Directory is empty.</div> : null}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function RepoBlobPage() {
+  const { repo } = useRepo()
+  const params = useParams()
+  const [searchParams] = useSearchParams()
+  const branch = decodeBranch(params['*'], repo.defaultBranch) || repo.defaultBranch
+  const path = searchParams.get('path') || ''
+  const base = repoApi(repo.owner.username, repo.name)
+  const [blob, setBlob] = useState<BlobResponse | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [view, setView] = useState<'code' | 'blame' | 'history'>('code')
+  const [blameLines, setBlameLines] = useState<
+    Array<{ line: number; sha: string; author: string; authorTime: string; summary: string; content: string }>
+  >([])
+  const [historyCommits, setHistoryCommits] = useState<CommitSummary[]>([])
+  const [extraLoading, setExtraLoading] = useState(false)
+  const [extraError, setExtraError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setLoading(true)
+    setError(null)
+    const query = new URLSearchParams({ ref: branch, path })
+    api
+      .get<BlobResponse>(`${base}/blob?${query.toString()}`)
+      .then((data) => setBlob(data))
+      .catch((err) => setError(errorMessage(err)))
+      .finally(() => setLoading(false))
+  }, [base, branch, path])
+
+  useEffect(() => {
+    if (view === 'code') return
+    setExtraLoading(true)
+    setExtraError(null)
+    const query = new URLSearchParams({ ref: branch, path })
+    if (view === 'blame') {
+      api
+        .get<{ lines: Array<{ line: number; sha: string; author: string; authorTime: string; summary: string; content: string }> }>(
+          `${base}/blob/blame?${query.toString()}`,
+        )
+        .then((data) => setBlameLines(data.lines || []))
+        .catch((err) => setExtraError(errorMessage(err)))
+        .finally(() => setExtraLoading(false))
+    } else {
+      api
+        .get<{ commits: CommitSummary[] }>(`${base}/file-history?${query.toString()}&limit=30`)
+        .then((data) => setHistoryCommits(data.commits || []))
+        .catch((err) => setExtraError(errorMessage(err)))
+        .finally(() => setExtraLoading(false))
+    }
+  }, [base, branch, path, view])
+
+  const repoBase = `/${repo.owner.username}/${repo.name}`
+  const segments = path.split('/').filter(Boolean)
+  const parentPath = segments.slice(0, -1).join('/')
+
+  return (
+    <div>
+      <div className="tree-toolbar">
+        <nav className="breadcrumbs" aria-label="Breadcrumb">
+          <Link to={`${repoBase}/tree/${encodeURIComponent(branch)}`}>{repo.name}</Link>
+          {segments.map((segment, index) => (
+            <span key={`${segment}-${index}`}>
+              <span className="slash">/</span>
+              {index === segments.length - 1 ? (
+                <span>{segment}</span>
+              ) : (
+                <Link
+                  to={`${repoBase}/tree/${encodeURIComponent(branch)}?path=${encodeURIComponent(segments.slice(0, index + 1).join('/'))}`}
+                >
+                  {segment}
+                </Link>
+              )}
+            </span>
+          ))}
+        </nav>
+        <div className="button-row">
+          {(['code', 'blame', 'history'] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              className={view === value ? 'btn btn-small btn-primary' : 'btn btn-small'}
+              onClick={() => setView(value)}
+            >
+              {value}
+            </button>
+          ))}
+          <a
+            className="btn btn-small"
+            href={`${base}/raw?ref=${encodeURIComponent(branch)}&path=${encodeURIComponent(path)}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Raw
+          </a>
+        </div>
+      </div>
+      <ErrorBanner message={error || extraError} />
+      {view === 'code' ? (
+        loading ? (
+          <LoadingBlock />
+        ) : blob ? (
+          <div className="card code-card">
+            <div className="code-meta">
+              <span className="muted">
+                {path} · {formatBytes(blob.size)}
+              </span>
+              {parentPath ? (
+                <Link
+                  to={`${repoBase}/tree/${encodeURIComponent(branch)}?path=${encodeURIComponent(parentPath)}`}
+                  className="btn btn-small"
+                >
+                  Parent directory
+                </Link>
+              ) : null}
+            </div>
+            {blob.binary ? (
+              <EmptyState title="Binary file">
+                <p className="muted">This file cannot be displayed as text. Use Raw to download it.</p>
+              </EmptyState>
+            ) : (
+              <pre className="code-view">{blob.content}</pre>
+            )}
+          </div>
+        ) : null
+      ) : extraLoading ? (
+        <LoadingBlock />
+      ) : view === 'blame' ? (
+        <div className="card table-card">
+          {blameLines.length === 0 ? (
+            <div className="empty-state">No blame information.</div>
+          ) : (
+            <div className="blame-list">
+              {blameLines.map((line) => (
+                <div className="blame-row" key={`${line.sha}-${line.line}`}>
+                  <div className="blame-meta">
+                    <span className="mono-wrap">{shortSHA(line.sha)}</span>
+                    <span>{line.author}</span>
+                    <span className="muted small">{formatDate(line.authorTime)}</span>
+                  </div>
+                  <div className="blame-code">
+                    <span className="blame-line-no">{line.line}</span>
+                    <code>{line.content}</code>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="card">
+          {historyCommits.length === 0 ? (
+            <div className="empty-state">No history for this file.</div>
+          ) : (
+            <ul className="commit-list">
+              {historyCommits.map((commit) => (
+                <li key={commit.sha}>
+                  <Link to={`${repoBase}/commit/${commit.sha}`} className="list-title">
+                    {commit.subject}
+                  </Link>
+                  <div className="muted small">
+                    <code>{shortSHA(commit.sha)}</code> · {commit.authorName} · {timeAgo(commit.authorDate)}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function RepoSearchPage() {
+  const { repo } = useRepo()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const submitted = searchParams.get('q') || ''
+  const [query, setQuery] = useState(submitted)
+  const [results, setResults] = useState<
+    Array<{ path: string; line: number; text: string; kind: 'content' | 'path' }>
+  >([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const base = repoApi(repo.owner.username, repo.name)
+  const repoBase = `/${repo.owner.username}/${repo.name}`
+
+  useEffect(() => {
+    setQuery(submitted)
+    if (!submitted.trim()) {
+      setResults([])
+      return
+    }
+    setLoading(true)
+    setError(null)
+    const params = new URLSearchParams({ q: submitted.trim(), ref: repo.defaultBranch, limit: '100' })
+    api
+      .get<{ results: Array<{ path: string; line: number; text: string; kind: 'content' | 'path' }> }>(
+        `${base}/search/code?${params.toString()}`,
+      )
+      .then((data) => setResults(data.results || []))
+      .catch((err) => setError(errorMessage(err)))
+      .finally(() => setLoading(false))
+  }, [base, repo.defaultBranch, submitted])
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    setSearchParams(query.trim() ? { q: query.trim() } : {})
+  }
+
+  return (
+    <div>
+      <PageHeader title="Search code" subtitle={`Repository-wide literal search in ${repo.owner.username}/${repo.name}`} />
+      <form className="card inline-form search-bar" onSubmit={submit}>
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search code or filenames…"
+          aria-label="Search code"
+          required
+        />
+        <button type="submit" className="btn btn-primary">
+          Search
+        </button>
+      </form>
+      <ErrorBanner message={error} />
+      {!submitted ? (
+        <EmptyState title="Enter a search term" />
+      ) : loading ? (
+        <LoadingBlock />
+      ) : results.length === 0 ? (
+        <EmptyState title="No matches" />
+      ) : (
+        <div className="list-card card">
+          {results.map((result, index) => (
+            <article className="list-row" key={`${result.path}-${result.line}-${index}`}>
+              <div className="list-row-main">
+                <div className="federation-head">
+                  <span className="badge">{result.kind}</span>
+                  <Link
+                    to={`${repoBase}/blob/${encodeURIComponent(repo.defaultBranch)}?path=${encodeURIComponent(result.path)}`}
+                    className="list-title"
+                  >
+                    {result.path}
+                    {result.line > 0 ? `:${result.line}` : ''}
+                  </Link>
+                </div>
+                <code className="search-snippet">{result.text}</code>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function CommitPage() {
+  const { repo } = useRepo()
+  const { sha = '' } = useParams()
+  const base = repoApi(repo.owner.username, repo.name)
+  const [data, setData] = useState<CommitDetailResponse | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setLoading(true)
+    setError(null)
+    api
+      .get<CommitDetailResponse>(`${base}/commits/${encodeURIComponent(sha)}`)
+      .then(setData)
+      .catch((err) => setError(errorMessage(err)))
+      .finally(() => setLoading(false))
+  }, [base, sha])
+
+  if (loading) return <LoadingBlock />
+  if (error) return <ErrorBanner message={error} />
+  if (!data) return <EmptyState title="Commit not found" />
+
+  const { commit, patch, files } = data
+  const repoBase = `/${repo.owner.username}/${repo.name}`
+  return (
+    <div>
+      <PageHeader
+        title={commit.subject}
+        subtitle={
+          <span>
+            <code>{shortSHA(commit.sha)}</code> · {commit.authorName} · {formatDate(commit.authorDate)}
+          </span>
+        }
+      />
+      <section className="card commit-card">
+        <div className="commit-message">{commit.message}</div>
+        <dl className="meta-list">
+          <div>
+            <dt>Author</dt>
+            <dd>
+              {commit.authorName} &lt;{commit.authorEmail}&gt;
+            </dd>
+          </div>
+          <div>
+            <dt>Commit</dt>
+            <dd>
+              <code>{commit.sha}</code>
+            </dd>
+          </div>
+          <div>
+            <dt>Parents</dt>
+            <dd>
+              {commit.parents && commit.parents.length > 0 ? (
+                commit.parents.map((parent) => (
+                  <Link key={parent} to={`${repoBase}/commit/${parent}`} className="pill-link">
+                    {shortSHA(parent)}
+                  </Link>
+                ))
+              ) : (
+                <span className="muted">root commit</span>
+              )}
+            </dd>
+          </div>
+        </dl>
+      </section>
+      {files.length > 0 ? (
+        <section className="card">
+          <h2>Files changed</h2>
+          <ul className="file-list">
+            {files.map((file) => (
+              <li key={file.path}>
+                <span>{file.path}</span>
+                <span className="diff-stat">
+                  <span className="plus">+{file.added}</span> <span className="minus">-{file.deleted}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      <section className="card">
+        <h2>Patch</h2>
+        <PatchView patch={patch} />
+      </section>
+    </div>
+  )
+}
+
+export function IssuesPage() {
+  const { repo } = useRepo()
+  const { actor } = useAuth()
+  const navigate = useNavigate()
+  const base = repoApi(repo.owner.username, repo.name)
+  const [stateFilter, setStateFilter] = useState<'open' | 'closed' | 'all'>('open')
+  const [issues, setIssues] = useState<Issue[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [showNew, setShowNew] = useState(false)
+  const [title, setTitle] = useState('')
+  const [body, setBody] = useState('')
+  const [templates, setTemplates] = useState<IssueTemplate[]>([])
+  const [selectedTemplate, setSelectedTemplate] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const query = stateFilter === 'all' ? '' : `?state=${stateFilter}`
+      const data = await api.get<{ issues: Issue[] }>(`${base}/issues${query}`)
+      setIssues(data.issues || [])
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [base, stateFilter])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  useEffect(() => {
+    if (!actor) return
+    api
+      .get<{ templates: IssueTemplate[] }>(`${base}/issue-templates`)
+      .then((data) => setTemplates(data.templates || []))
+      .catch(() => setTemplates([]))
+  }, [base, actor])
+
+  function applyTemplate(templateId: string) {
+    setSelectedTemplate(templateId)
+    const template = templates.find((t) => t.id === templateId)
+    if (template) {
+      setTitle(template.title)
+      setBody(template.body)
+    }
+  }
+
+  async function createIssue(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      const created = await api.post<Issue>(`${base}/issues`, { title, body })
+      navigate(`/${repo.owner.username}/${repo.name}/issues/${created.number}`)
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div>
+      <PageHeader
+        title="Issues"
+        subtitle={`${issues.length} shown · ${repo.owner.username}/${repo.name}`}
+        actions={
+          actor ? (
+            <button type="button" className="btn btn-primary" onClick={() => setShowNew((v) => !v)}>
+              {showNew ? 'Close' : 'New issue'}
+            </button>
+          ) : null
+        }
+      />
+      {showNew ? (
+        <form className="card form-card" onSubmit={createIssue}>
+          <h2>Open a new issue</h2>
+          <ErrorBanner message={error} />
+          {templates.length > 0 ? (
+            <label>
+              <span>Template</span>
+              <select value={selectedTemplate} onChange={(e) => applyTemplate(e.target.value)}>
+                <option value="">Start from scratch</option>
+                {templates.map((template) => (
+                  <option key={template.id} value={template.id}>
+                    {template.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          <label>
+            <span>Title</span>
+            <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} required />
+          </label>
+          <label>
+            <span>Description</span>
+            <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={5} />
+          </label>
+          <div className="form-actions">
+            <button type="submit" className="btn btn-primary" disabled={busy}>
+              {busy ? 'Creating…' : 'Create issue'}
+            </button>
+            <button type="button" className="btn" onClick={() => setShowNew(false)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : null}
+      <div className="filter-row">
+        {(['open', 'closed', 'all'] as const).map((value) => (
+          <button
+            key={value}
+            type="button"
+            className={stateFilter === value ? 'chip active' : 'chip'}
+            onClick={() => setStateFilter(value)}
+          >
+            {value}
+          </button>
+        ))}
+      </div>
+      {error && !showNew ? <ErrorBanner message={error} /> : null}
+      {loading ? (
+        <LoadingBlock />
+      ) : issues.length === 0 ? (
+        <EmptyState title="No issues">
+          <p className="muted">Nothing matches this filter.</p>
+        </EmptyState>
+      ) : (
+        <div className="list-card card">
+          {issues.map((issue) => (
+            <article className="list-row" key={issue.id}>
+              <StateBadge state={issue.state} />
+              <div className="list-row-main">
+                <Link to={`/${repo.owner.username}/${repo.name}/issues/${issue.number}`} className="list-title">
+                  {issue.title}
+                </Link>
+                <div className="muted small">
+                  #{issue.number} opened {timeAgo(issue.createdAt)} by <ActorLink uri={issue.author} />
+                </div>
+              </div>
+              <div className="issue-labels">
+                {issue.labels?.map((label) => (
+                  <span key={label.id} className="label-chip" style={{ borderColor: `#${label.color}` }}>
+                    {label.name}
+                  </span>
+                ))}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function IssueDetailPage() {
+  const { repo, canWrite } = useRepo()
+  const { actor } = useAuth()
+  const { number = '' } = useParams()
+  const base = repoApi(repo.owner.username, repo.name)
+  const [issue, setIssue] = useState<Issue | null>(null)
+  const [labels, setLabels] = useState<Label[]>([])
+  const [milestones, setMilestones] = useState<Milestone[]>([])
+  const [selectedMilestone, setSelectedMilestone] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [commentBody, setCommentBody] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [selectedLabel, setSelectedLabel] = useState('')
+  const [assignee, setAssignee] = useState('')
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const data = await api.get<Issue>(`${base}/issues/${number}`)
+      setIssue(data)
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [base, number])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  useEffect(() => {
+    if (!canWrite) return
+    api
+      .get<{ labels: Label[] }>(`${base}/labels`)
+      .then((data) => setLabels(data.labels || []))
+      .catch(() => setLabels([]))
+    api
+      .get<{ milestones: Milestone[] }>(`${base}/milestones`)
+      .then((data) => setMilestones(data.milestones || []))
+      .catch(() => setMilestones([]))
+  }, [base, canWrite])
+
+  useEffect(() => {
+    setSelectedMilestone(issue?.milestone?.id || '')
+  }, [issue?.milestone?.id])
+
+  if (loading) return <LoadingBlock />
+  if (error) return <ErrorBanner message={error} />
+  if (!issue) return <EmptyState title="Issue not found" />
+
+  const canEdit = Boolean(actor && (canWrite || actor.uri === issue.author))
+
+  async function addComment(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      await api.post<IssueComment>(`${base}/issues/${number}/comments`, { body: commentBody })
+      setCommentBody('')
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function toggleState() {
+    if (!issue) return
+    setBusy(true)
+    setError(null)
+    try {
+      await api.patch<Issue>(`${base}/issues/${number}`, { state: issue.state === 'open' ? 'closed' : 'open' })
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function addLabel() {
+    if (!selectedLabel) return
+    setBusy(true)
+    setError(null)
+    try {
+      await api.post(`${base}/issues/${number}/labels`, { labelId: selectedLabel })
+      setSelectedLabel('')
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function removeLabel(labelId: string) {
+    setBusy(true)
+    setError(null)
+    try {
+      await api.delete(`${base}/issues/${number}/labels/${labelId}`)
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function updateMilestone() {
+    setBusy(true)
+    setError(null)
+    try {
+      await api.post<Issue>(`${base}/issues/${number}/milestone`, { milestoneId: selectedMilestone })
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function addAssignee(event: FormEvent) {
+    event.preventDefault()
+    if (!assignee.trim()) return
+    setBusy(true)
+    setError(null)
+    try {
+      await api.post(`${base}/issues/${number}/assignees`, { username: assignee.trim() })
+      setAssignee('')
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function removeAssignee(username: string) {
+    setBusy(true)
+    setError(null)
+    try {
+      await api.delete(`${base}/issues/${number}/assignees/${encodeURIComponent(username)}`)
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const presentLabels = new Set(issue.labels.map((l) => l.id))
+
+  return (
+    <div>
+      <PageHeader
+        title={
+          <span>
+            {issue.title} <span className="muted">#{issue.number}</span>
+          </span>
+        }
+        subtitle={
+          <span>
+            <StateBadge state={issue.state} /> opened {formatDate(issue.createdAt)} by <ActorLink uri={issue.author} />
+          </span>
+        }
+        actions={
+          canEdit ? (
+            <button type="button" className={issue.state === 'open' ? 'btn btn-danger' : 'btn btn-primary'} onClick={toggleState} disabled={busy}>
+              {issue.state === 'open' ? 'Close issue' : 'Reopen issue'}
+            </button>
+          ) : null
+        }
+      />
+      <ErrorBanner message={error} />
+      <div className="issue-layout">
+        <div>
+          <section className="card">
+            <div className="issue-body">
+              <ActorLink uri={issue.author} /> <span className="muted small">commented {timeAgo(issue.createdAt)}</span>
+              <TextBlock text={issue.body} />
+            </div>
+          </section>
+          {issue.comments && issue.comments.length > 0 ? (
+            <section className="card">
+              <h2>{issue.comments.length} {issue.comments.length === 1 ? 'comment' : 'comments'}</h2>
+              <div className="comment-list">
+                {issue.comments.map((comment) => (
+                  <article key={comment.id} className="comment-item">
+                    <div className="comment-head">
+                      <ActorLink uri={comment.author} /> <span className="muted small">{timeAgo(comment.createdAt)}</span>
+                    </div>
+                    <TextBlock text={comment.body} />
+                  </article>
+                ))}
+              </div>
+            </section>
+          ) : null}
+          {actor ? (
+            <form className="card form-card" onSubmit={addComment}>
+              <h2>Add a comment</h2>
+              <label>
+                <span>Comment</span>
+                <textarea value={commentBody} onChange={(e) => setCommentBody(e.target.value)} rows={4} required />
+              </label>
+              <div className="form-actions">
+                <button type="submit" className="btn btn-primary" disabled={busy}>
+                  {busy ? 'Posting…' : 'Post comment'}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <p className="muted">
+              <Link to="/login">Sign in</Link> to comment.
+            </p>
+          )}
+        </div>
+        <aside className="issue-sidebar">
+          <section className="card">
+            <h3>Milestone</h3>
+            {issue.milestone ? (
+              <div className="milestone-current">
+                <strong>{issue.milestone.title}</strong> <span className="muted small">#{issue.milestone.number}</span>
+                <div className="muted small">
+                  {issue.milestone.state}
+                  {issue.milestone.dueOn ? ` · due ${issue.milestone.dueOn}` : ''}
+                </div>
+              </div>
+            ) : (
+              <span className="muted small">No milestone</span>
+            )}
+            {canWrite ? (
+              <div className="inline-form">
+                <select value={selectedMilestone} onChange={(e) => setSelectedMilestone(e.target.value)} aria-label="Select milestone">
+                  <option value="">No milestone</option>
+                  {milestones
+                    .filter((milestone) => milestone.state === 'open' || milestone.id === issue.milestone?.id)
+                    .map((milestone) => (
+                      <option key={milestone.id} value={milestone.id}>
+                        #{milestone.number} {milestone.title}
+                      </option>
+                    ))}
+                </select>
+                <button type="button" className="btn btn-small" onClick={updateMilestone} disabled={busy}>
+                  Set
+                </button>
+              </div>
+            ) : null}
+          </section>
+          <section className="card">
+            <h3>Labels</h3>
+            <div className="issue-labels">
+              {issue.labels.length === 0 ? <span className="muted small">None</span> : null}
+              {issue.labels.map((label) => (
+                <span key={label.id} className="label-chip" style={{ borderColor: `#${label.color}` }}>
+                  {label.name}
+                  {canWrite ? (
+                    <button type="button" className="chip-remove" aria-label={`Remove ${label.name}`} onClick={() => removeLabel(label.id)}>
+                      ×
+                    </button>
+                  ) : null}
+                </span>
+              ))}
+            </div>
+            {canWrite ? (
+              <div className="inline-form">
+                <select value={selectedLabel} onChange={(e) => setSelectedLabel(e.target.value)} aria-label="Select label">
+                  <option value="">Add label…</option>
+                  {labels
+                    .filter((label) => !presentLabels.has(label.id))
+                    .map((label) => (
+                      <option key={label.id} value={label.id}>
+                        {label.name}
+                      </option>
+                    ))}
+                </select>
+                <button type="button" className="btn btn-small" onClick={addLabel} disabled={!selectedLabel || busy}>
+                  Add
+                </button>
+              </div>
+            ) : null}
+          </section>
+          <section className="card">
+            <h3>Assignees</h3>
+            <div className="assignee-list">
+              {issue.assignees.length === 0 ? <span className="muted small">Unassigned</span> : null}
+              {issue.assignees.map((uri) => (
+                <span key={uri} className="assignee-chip">
+                  <ActorLink uri={uri} />
+                  {canWrite ? (
+                    <button type="button" className="chip-remove" aria-label="Remove assignee" onClick={() => removeAssignee(uri.split('/').pop() || '')}>
+                      ×
+                    </button>
+                  ) : null}
+                </span>
+              ))}
+            </div>
+            {canWrite ? (
+              <form className="inline-form" onSubmit={addAssignee}>
+                <input value={assignee} onChange={(e) => setAssignee(e.target.value)} placeholder="username" />
+                <button type="submit" className="btn btn-small" disabled={busy}>
+                  Assign
+                </button>
+              </form>
+            ) : null}
+          </section>
+        </aside>
+      </div>
+    </div>
+  )
+}
+
+export function PullsPage() {
+  const { repo } = useRepo()
+  const { actor } = useAuth()
+  const navigate = useNavigate()
+  const base = repoApi(repo.owner.username, repo.name)
+  const [stateFilter, setStateFilter] = useState<'open' | 'closed' | 'merged' | 'all'>('open')
+  const [pulls, setPulls] = useState<PullRequest[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [showNew, setShowNew] = useState(false)
+  const [title, setTitle] = useState('')
+  const [body, setBody] = useState('')
+  const [sourceRef, setSourceRef] = useState('')
+  const [targetRef, setTargetRef] = useState(repo.defaultBranch)
+  const [sourceRepository, setSourceRepository] = useState('')
+  const [confirmPublish, setConfirmPublish] = useState(false)
+  const [draft, setDraft] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const query = stateFilter === 'all' ? '' : `?state=${stateFilter}`
+      const data = await api.get<{ pulls: PullRequest[] }>(`${base}/pulls${query}`)
+      setPulls(data.pulls || [])
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [base, stateFilter])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  async function createPull(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      const created = await api.post<PullRequest>(`${base}/pulls`, {
+        title,
+        body,
+        sourceRef,
+        targetRef,
+        sourceRepository: sourceRepository.trim(),
+        confirmPublish,
+        draft,
+      })
+      navigate(`/${repo.owner.username}/${repo.name}/pulls/${created.number}`)
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div>
+      <PageHeader
+        title="Pull requests"
+        subtitle={`${pulls.length} shown · ${repo.owner.username}/${repo.name}`}
+        actions={
+          actor ? (
+            <button type="button" className="btn btn-primary" onClick={() => setShowNew((v) => !v)}>
+              {showNew ? 'Close' : 'New pull request'}
+            </button>
+          ) : null
+        }
+      />
+      {showNew ? (
+        <form className="card form-card" onSubmit={createPull}>
+          <h2>Open a pull request</h2>
+          <ErrorBanner message={error} />
+          <label>
+            <span>Title</span>
+            <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} required />
+          </label>
+          <label>
+            <span>Description</span>
+            <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={4} />
+          </label>
+          <div className="form-grid">
+            <label>
+              <span>Source branch</span>
+              <input value={sourceRef} onChange={(e) => setSourceRef(e.target.value)} placeholder="feature/my-change" required />
+            </label>
+            <label>
+              <span>Target branch</span>
+              <input value={targetRef} onChange={(e) => setTargetRef(e.target.value)} required />
+            </label>
+          </div>
+          <label>
+            <span>Source repository (optional)</span>
+            <input
+              value={sourceRepository}
+              onChange={(e) => setSourceRepository(e.target.value)}
+              placeholder={`${repo.owner.username}/${repo.name} (or owner/fork)`}
+            />
+          </label>
+          <label className="checkbox-row">
+            <input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} />
+            <span>Create as draft (cannot be merged until marked ready)</span>
+          </label>
+          <label className="checkbox-row">
+            <input type="checkbox" checked={confirmPublish} onChange={(e) => setConfirmPublish(e.target.checked)} />
+            <span>
+              I understand that commits from a private source repository become visible in a public target
+              repository and this cannot be undone after merging.
+            </span>
+          </label>
+          <div className="form-actions">
+            <button type="submit" className="btn btn-primary" disabled={busy}>
+              {busy ? 'Opening…' : 'Create pull request'}
+            </button>
+            <button type="button" className="btn" onClick={() => setShowNew(false)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : null}
+      <div className="filter-row">
+        {(['open', 'closed', 'merged', 'all'] as const).map((value) => (
+          <button
+            key={value}
+            type="button"
+            className={stateFilter === value ? 'chip active' : 'chip'}
+            onClick={() => setStateFilter(value)}
+          >
+            {value}
+          </button>
+        ))}
+      </div>
+      {error && !showNew ? <ErrorBanner message={error} /> : null}
+      {loading ? (
+        <LoadingBlock />
+      ) : pulls.length === 0 ? (
+        <EmptyState title="No pull requests">
+          <p className="muted">Nothing matches this filter.</p>
+        </EmptyState>
+      ) : (
+        <div className="list-card card">
+          {pulls.map((pr) => (
+            <article className="list-row" key={pr.id}>
+              <StateBadge state={pr.state} />
+              {pr.draft ? <span className="badge badge-state-draft">draft</span> : null}
+              <div className="list-row-main">
+                <Link to={`/${repo.owner.username}/${repo.name}/pulls/${pr.number}`} className="list-title">
+                  {pr.title}
+                </Link>
+                <div className="muted small">
+                  #{pr.number} · <code>{pr.sourceRef}</code> → <code>{pr.targetRef}</code> · opened {timeAgo(pr.createdAt)} by{' '}
+                  <ActorLink uri={pr.author} />
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function PullDetailPage() {
+  const { repo, canWrite } = useRepo()
+  const { actor } = useAuth()
+  const { number = '' } = useParams()
+  const base = repoApi(repo.owner.username, repo.name)
+  const [pr, setPr] = useState<PullRequest | null>(null)
+  const [diff, setDiff] = useState<PullDiffResponse | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [reviewState, setReviewState] = useState<'approved' | 'changes_requested' | 'commented'>('commented')
+  const [reviewBody, setReviewBody] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+  const [mergeMethod, setMergeMethod] = useState<'merge' | 'squash' | 'rebase'>('merge')
+  const [commentBody, setCommentBody] = useState('')
+  const [commentPath, setCommentPath] = useState('')
+  const [commentLine, setCommentLine] = useState('')
+  const [commentBusy, setCommentBusy] = useState(false)
+  const [queued, setQueued] = useState(false)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const [prData, diffData, queueData] = await Promise.all([
+        api.get<PullRequest>(`${base}/pulls/${number}`),
+        api.get<PullDiffResponse>(`${base}/pulls/${number}/diff`),
+        api.get<{ entries: Array<{ pullRequestId: string }> }>(`${base}/merge-queue`),
+      ])
+      setPr(prData)
+      setDiff(diffData)
+      setQueued((queueData.entries || []).some((entry) => entry.pullRequestId === prData.id))
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [base, number])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  if (loading) return <LoadingBlock />
+  if (error) return <ErrorBanner message={error} />
+  if (!pr) return <EmptyState title="Pull request not found" />
+
+  const canClose = Boolean(actor && pr.state === 'open' && (canWrite || actor.uri === pr.author))
+  const canMarkReady = Boolean(actor && pr.state === 'open' && pr.draft && (canWrite || actor.uri === pr.author))
+
+  async function addReview(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    setError(null)
+    setMessage(null)
+    try {
+      await api.post<Review>(`${base}/pulls/${number}/reviews`, { state: reviewState, body: reviewBody })
+      setReviewBody('')
+      setMessage('Review submitted.')
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function closePull() {
+    setBusy(true)
+    setError(null)
+    setMessage(null)
+    try {
+      await api.post<PullRequest>(`${base}/pulls/${number}/close`)
+      setMessage('Pull request closed.')
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function mergePull() {
+    setBusy(true)
+    setError(null)
+    setMessage(null)
+    try {
+      await api.post<PullRequest>(`${base}/pulls/${number}/merge`, { method: mergeMethod })
+      setMessage(`Pull request merged (${mergeMethod}).`)
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function addComment(event: FormEvent) {
+    event.preventDefault()
+    setCommentBusy(true)
+    setError(null)
+    setMessage(null)
+    try {
+      const parsedLine = Number.parseInt(commentLine, 10)
+      await api.post(`${base}/pulls/${number}/comments`, {
+        body: commentBody,
+        path: commentPath.trim(),
+        line: commentLine.trim() && parsedLine > 0 ? parsedLine : null,
+      })
+      setCommentBody('')
+      setCommentPath('')
+      setCommentLine('')
+      setMessage('Comment added.')
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setCommentBusy(false)
+    }
+  }
+
+  async function deletePRComment(commentId: string) {
+    if (!window.confirm('Delete this comment?')) return
+    setError(null)
+    try {
+      await api.delete(`${base}/pulls/${number}/comments/${encodeURIComponent(commentId)}`)
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function toggleMergeQueue() {
+    setBusy(true)
+    setError(null)
+    setMessage(null)
+    try {
+      if (queued) {
+        await api.delete(`${base}/pulls/${number}/merge-queue`)
+        setMessage('Removed from merge queue.')
+      } else {
+        await api.post(`${base}/pulls/${number}/merge-queue`, { method: mergeMethod })
+        setMessage('Added to merge queue.')
+      }
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function toggleAutoMerge() {
+    setBusy(true)
+    setError(null)
+    setMessage(null)
+    try {
+      await api.post(`${base}/pulls/${number}/auto-merge`, { enabled: !pr?.autoMerge, method: mergeMethod })
+      setMessage(pr?.autoMerge ? 'Auto-merge disabled.' : 'Auto-merge enabled.')
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function markReady() {
+    setBusy(true)
+    setError(null)
+    setMessage(null)
+    try {
+      await api.post<PullRequest>(`${base}/pulls/${number}/ready`)
+      setMessage('Draft marked as ready for review.')
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div>
+      <PageHeader
+        title={
+          <span>
+            {pr.title} <span className="muted">#{pr.number}</span>
+          </span>
+        }
+        subtitle={
+          <span>
+            <StateBadge state={pr.state} />{' '}
+            {pr.draft ? <span className="badge badge-state-draft">draft</span> : null}{' '}
+            <code>{pr.sourceRef}</code> → <code>{pr.targetRef}</code> · opened{' '}
+            {formatDate(pr.createdAt)} by <ActorLink uri={pr.author} />
+          </span>
+        }
+        actions={
+          <div className="button-row">
+            {canMarkReady ? (
+              <button type="button" className="btn" onClick={markReady} disabled={busy}>
+                Mark ready
+              </button>
+            ) : null}
+            {canWrite && pr.state === 'open' ? (
+              <>
+                <button type="button" className={pr.autoMerge ? 'btn' : 'btn btn-small'} onClick={toggleAutoMerge} disabled={busy}>
+                  {pr.autoMerge ? 'Disable auto-merge' : 'Auto-merge'}
+                </button>
+                <button type="button" className={queued ? 'btn' : 'btn btn-small'} onClick={toggleMergeQueue} disabled={busy}>
+                  {queued ? 'Leave merge queue' : 'Add to merge queue'}
+                </button>
+                <select
+                  value={mergeMethod}
+                  onChange={(e) => setMergeMethod(e.target.value as 'merge' | 'squash' | 'rebase')}
+                  aria-label="Merge method"
+                  className="merge-method-select"
+                >
+                  <option value="merge">Merge commit</option>
+                  <option value="squash">Squash and merge</option>
+                  <option value="rebase">Rebase and merge</option>
+                </select>
+                <button type="button" className="btn btn-primary" onClick={mergePull} disabled={busy || pr.draft}>
+                  Merge pull request
+                </button>
+              </>
+            ) : null}
+            {canClose ? (
+              <button type="button" className="btn btn-danger" onClick={closePull} disabled={busy}>
+                Close
+              </button>
+            ) : null}
+          </div>
+        }
+      />
+      <ErrorBanner message={error} />
+      <SuccessBanner message={message} />
+      <div className="pr-layout">
+        <div>
+          <section className="card">
+            <TextBlock text={pr.body} />
+            <dl className="meta-list compact">
+              <div>
+                <dt>Source</dt>
+                <dd>
+                  <span className="mono-wrap">{pr.sourceRepository}</span> · <code>{pr.sourceRef}</code>
+                </dd>
+              </div>
+              <div>
+                <dt>Target</dt>
+                <dd>
+                  <code>{pr.targetRef}</code>
+                </dd>
+              </div>
+              <div>
+                <dt>Base</dt>
+                <dd>
+                  <code>{shortSHA(pr.baseSha)}</code>
+                </dd>
+              </div>
+              <div>
+                <dt>Head</dt>
+                <dd>
+                  <code>{shortSHA(pr.headSha)}</code>
+                </dd>
+              </div>
+              {pr.state === 'merged' ? (
+                <div>
+                  <dt>Merged</dt>
+                  <dd>
+                    <code>{shortSHA(pr.mergedSha || '')}</code> by {pr.mergedBy ? <ActorLink uri={pr.mergedBy} /> : '—'}{' '}
+                    {pr.mergedAt ? `· ${formatDate(pr.mergedAt)}` : ''}
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
+          </section>
+
+          <section className="card">
+            <h2>Conversation ({pr.comments?.length || 0})</h2>
+            {pr.comments && pr.comments.length > 0 ? (
+              <div className="review-list">
+                {pr.comments.map((comment) => (
+                  <article key={comment.id} className="review-item">
+                    <div className="review-head">
+                      <ActorLink uri={comment.author} />
+                      <span className="muted small">{timeAgo(comment.createdAt)}</span>
+                      {comment.path ? (
+                        <span className="badge">
+                          {comment.path}
+                          {comment.line ? `:${comment.line}` : ''}
+                        </span>
+                      ) : null}
+                    </div>
+                    <TextBlock text={comment.body} />
+                    {actor && (actor.uri === comment.author || canWrite) ? (
+                      <button type="button" className="btn btn-small btn-danger" onClick={() => void deletePRComment(comment.id)}>
+                        Delete
+                      </button>
+                    ) : null}
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className="muted small">No comments yet.</p>
+            )}
+            {actor && pr.state !== 'merged' ? (
+              <form className="form-stack comment-form" onSubmit={addComment}>
+                <label>
+                  <span>Comment</span>
+                  <textarea
+                    value={commentBody}
+                    onChange={(e) => setCommentBody(e.target.value)}
+                    rows={3}
+                    placeholder="Write a comment…"
+                    required
+                  />
+                </label>
+                <div className="form-grid">
+                  <label>
+                    <span>File path (optional)</span>
+                    <input value={commentPath} onChange={(e) => setCommentPath(e.target.value)} placeholder="src/main.go" />
+                  </label>
+                  <label>
+                    <span>Line (optional)</span>
+                    <input type="number" min={1} value={commentLine} onChange={(e) => setCommentLine(e.target.value)} />
+                  </label>
+                </div>
+                <div className="form-actions">
+                  <button type="submit" className="btn btn-primary" disabled={commentBusy}>
+                    {commentBusy ? 'Posting…' : 'Post comment'}
+                  </button>
+                </div>
+              </form>
+            ) : null}
+          </section>
+
+          <section className="card">
+            <h2>Commits ({pr.commits.length})</h2>
+            {pr.commits.length === 0 ? (
+              <p className="muted">No commits recorded.</p>
+            ) : (
+              <ul className="commit-list">
+                {pr.commits.map((commit) => (
+                  <li key={commit.sha}>
+                    <code>{shortSHA(commit.sha)}</code> <span>{commit.message}</span>
+                    <span className="muted small"> · {commit.authorName}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="card">
+            <h2>Changes</h2>
+            {diff && diff.files.length > 0 ? (
+              <ul className="file-list">
+                {diff.files.map((file: FileDiff) => {
+                  const fileComments = (pr.comments || []).filter((comment) => comment.path === file.path)
+                  return (
+                    <li key={file.path}>
+                      <div className="file-list-row">
+                        <span>{file.path}</span>
+                        <span className="diff-stat">
+                          <span className="plus">+{file.added}</span> <span className="minus">-{file.deleted}</span>
+                        </span>
+                        {actor ? (
+                          <button
+                            type="button"
+                            className="btn btn-small"
+                            onClick={() => {
+                              setCommentPath(file.path)
+                              setCommentLine('')
+                              setMessage(`Commenting on ${file.path} — fill in the conversation form below.`)
+                            }}
+                          >
+                            Comment
+                          </button>
+                        ) : null}
+                      </div>
+                      {fileComments.length > 0 ? (
+                        <div className="inline-comments">
+                          {fileComments.map((comment) => (
+                            <div key={comment.id} className="inline-comment">
+                              <div className="review-head">
+                                <ActorLink uri={comment.author} />
+                                {comment.line ? <span className="badge">line {comment.line}</span> : null}
+                                <span className="muted small">{timeAgo(comment.createdAt)}</span>
+                              </div>
+                              <TextBlock text={comment.body} />
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
+                    </li>
+                  )
+                })}
+              </ul>
+            ) : null}
+            <PatchView patch={diff?.patch || ''} />
+          </section>
+        </div>
+
+        <aside>
+          {pr.checks && pr.checks.length > 0 ? (
+            <section className="card">
+              <h3>Checks ({pr.checks.length})</h3>
+              {pr.checksState ? <p className="muted small">Combined status: {pr.checksState}</p> : null}
+              <ul className="check-list">
+                {pr.checks.map((check) => (
+                  <li key={check.context}>
+                    <StateBadge state={check.state} />
+                    <div>
+                      <strong>{check.context}</strong>
+                      {check.description ? <div className="muted small">{check.description}</div> : null}
+                      {check.targetUrl ? (
+                        <a href={check.targetUrl} target="_blank" rel="noreferrer" className="small">
+                          Details
+                        </a>
+                      ) : null}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          <section className="card">
+            <h3>Reviews ({pr.reviews.length})</h3>
+            {pr.reviews.length === 0 ? (
+              <p className="muted small">No reviews yet.</p>
+            ) : (
+              <div className="review-list">
+                {pr.reviews.map((review) => (
+                  <article key={review.id} className="review-item">
+                    <div className="review-head">
+                      <StateBadge state={review.state} />
+                      <ActorLink uri={review.reviewer} />
+                    </div>
+                    {review.body ? <TextBlock text={review.body} /> : null}
+                    <span className="muted small">
+                      on <code>{shortSHA(review.commitSha)}</code> · {timeAgo(review.createdAt)}
+                    </span>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+          {actor && pr.state === 'open' ? (
+            <form className="card form-card" onSubmit={addReview}>
+              <h3>Submit a review</h3>
+              <label>
+                <span>Review state</span>
+                <select value={reviewState} onChange={(e) => setReviewState(e.target.value as typeof reviewState)}>
+                  <option value="commented">Comment</option>
+                  <option value="approved">Approve</option>
+                  <option value="changes_requested">Request changes</option>
+                </select>
+              </label>
+              <label>
+                <span>Comment</span>
+                <textarea value={reviewBody} onChange={(e) => setReviewBody(e.target.value)} rows={3} />
+              </label>
+              <button type="submit" className="btn btn-primary" disabled={busy}>
+                {busy ? 'Submitting…' : 'Submit review'}
+              </button>
+            </form>
+          ) : null}
+        </aside>
+      </div>
+    </div>
+  )
+}
+
+function ReleaseAssetList({ base, release, canWrite, onChanged }: { base: string; release: Release; canWrite: boolean; onChanged: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const assets: ReleaseAsset[] = release.assets || []
+
+  function formatSize(size: number): string {
+    if (size < 1024) return `${size} B`
+    if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
+    return `${(size / (1024 * 1024)).toFixed(1)} MB`
+  }
+
+  async function upload(event: FormEvent) {
+    event.preventDefault()
+    const form = event.currentTarget as HTMLFormElement
+    const input = form.elements.namedItem('asset') as HTMLInputElement | null
+    const file = input?.files?.[0]
+    if (!file) return
+    setBusy(true)
+    setError(null)
+    try {
+      const data = new FormData()
+      data.append('file', file)
+      await api.upload(`${base}/releases/${encodeURIComponent(release.id)}/assets`, data)
+      form.reset()
+      await onChanged()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function remove(assetId: string) {
+    if (!window.confirm('Delete this asset?')) return
+    setBusy(true)
+    setError(null)
+    try {
+      await api.delete(`${base}/releases/${encodeURIComponent(release.id)}/assets/${encodeURIComponent(assetId)}`)
+      await onChanged()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="release-assets">
+      <ErrorBanner message={error} />
+      {assets.length > 0 ? (
+        <ul className="asset-list">
+          {assets.map((asset) => (
+            <li key={asset.id}>
+              <a href={`${base}/releases/${encodeURIComponent(release.id)}/assets/${encodeURIComponent(asset.id)}`}>
+                {asset.name}
+              </a>
+              <span className="muted small"> · {formatSize(asset.size)} · {asset.downloadCount} downloads</span>
+              {canWrite ? (
+                <button type="button" className="btn btn-small btn-danger" disabled={busy} onClick={() => void remove(asset.id)}>
+                  Remove
+                </button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {canWrite ? (
+        <form className="inline-form" onSubmit={upload}>
+          <input type="file" name="asset" required aria-label="Release asset file" />
+          <button type="submit" className="btn btn-small" disabled={busy}>
+            {busy ? 'Uploading…' : 'Upload asset'}
+          </button>
+        </form>
+      ) : null}
+    </div>
+  )
+}
+
+export function ReleasesPage() {
+  const { repo, canWrite } = useRepo()
+  const base = repoApi(repo.owner.username, repo.name)
+  const [releases, setReleases] = useState<Release[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [showDrafts, setShowDrafts] = useState(false)
+  const [showForm, setShowForm] = useState(false)
+  const [tagName, setTagName] = useState('')
+  const [name, setName] = useState('')
+  const [body, setBody] = useState('')
+  const [prerelease, setPrerelease] = useState(false)
+  const [draft, setDraft] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const suffix = canWrite && showDrafts ? '?includeDrafts=1' : ''
+      const data = await api.get<{ releases: Release[] }>(`${base}/releases${suffix}`)
+      setReleases(data.releases || [])
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [base, canWrite, showDrafts])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  async function createRelease(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    setFormError(null)
+    try {
+      await api.post(`${base}/releases`, { tagName, name, body, draft, prerelease })
+      setTagName('')
+      setName('')
+      setBody('')
+      setDraft(false)
+      setPrerelease(false)
+      setShowForm(false)
+      await load()
+    } catch (err) {
+      setFormError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function publishRelease(release: Release) {
+    setError(null)
+    try {
+      await api.patch(`${base}/releases/${encodeURIComponent(release.id)}`, { draft: false })
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function deleteRelease(release: Release) {
+    if (!window.confirm(`Delete release ${release.tagName}?`)) return
+    setError(null)
+    try {
+      await api.delete(`${base}/releases/${encodeURIComponent(release.id)}`)
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  return (
+    <div>
+      <PageHeader
+        title="Releases"
+        subtitle={`Published releases for ${repo.owner.username}/${repo.name}`}
+        actions={
+          canWrite ? (
+            <div className="button-row">
+              <label className="inline-check">
+                <input type="checkbox" checked={showDrafts} onChange={(e) => setShowDrafts(e.target.checked)} />
+                <span>Show drafts</span>
+              </label>
+              <button type="button" className="btn btn-primary" onClick={() => setShowForm((v) => !v)}>
+                {showForm ? 'Close' : 'New release'}
+              </button>
+            </div>
+          ) : null
+        }
+      />
+
+      {showForm && canWrite ? (
+        <form className="card form-card" onSubmit={createRelease}>
+          <h2>Create a release</h2>
+          <p className="muted">
+            Push a tag first, then attach release notes to it (for example <code>git tag v1.0.0 && git push origin v1.0.0</code>).
+          </p>
+          <ErrorBanner message={formError} />
+          <div className="form-grid">
+            <label>
+              <span>Tag</span>
+              <input value={tagName} onChange={(e) => setTagName(e.target.value)} placeholder="v1.0.0" required />
+            </label>
+            <label>
+              <span>Release name</span>
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Version 1.0.0" />
+            </label>
+          </div>
+          <label>
+            <span>Release notes</span>
+            <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={5} />
+          </label>
+          <div className="button-row">
+            <label className="inline-check">
+              <input type="checkbox" checked={prerelease} onChange={(e) => setPrerelease(e.target.checked)} />
+              <span>Pre-release</span>
+            </label>
+            <label className="inline-check">
+              <input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} />
+              <span>Draft</span>
+            </label>
+          </div>
+          <div className="form-actions">
+            <button type="submit" className="btn btn-primary" disabled={busy}>
+              {busy ? 'Creating…' : 'Create release'}
+            </button>
+            <button type="button" className="btn" onClick={() => setShowForm(false)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : null}
+
+      <ErrorBanner message={error} />
+      {loading ? (
+        <LoadingBlock />
+      ) : releases.length === 0 ? (
+        <EmptyState title="No releases yet">
+          <p className="muted">Tag a commit and create a release to publish notes for it.</p>
+        </EmptyState>
+      ) : (
+        <div className="release-list">
+          {releases.map((release) => (
+            <article key={release.id} className="card release-card">
+              <div className="release-head">
+                <div>
+                  <span className="badge">{release.tagName}</span>
+                  <h2>{release.name || release.tagName}</h2>
+                  <p className="muted small">
+                    <ActorLink uri={release.author} /> · {release.draft ? 'draft' : `published ${formatDate(release.publishedAt || release.createdAt)}`}
+                    {release.prerelease ? ' · pre-release' : ''}
+                  </p>
+                </div>
+                {canWrite ? (
+                  <div className="button-row">
+                    {release.draft ? (
+                      <button type="button" className="btn btn-small btn-primary" onClick={() => void publishRelease(release)}>
+                        Publish
+                      </button>
+                    ) : null}
+                    <button type="button" className="btn btn-small btn-danger" onClick={() => void deleteRelease(release)}>
+                      Delete
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+              {release.body ? <TextBlock text={release.body} /> : <p className="muted">No release notes.</p>}
+              <ReleaseAssetList base={base} release={release} canWrite={canWrite} onChanged={load} />
+            </article>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function WebhooksSettings({ base }: { base: string }) {
+  const [webhooks, setWebhooks] = useState<Webhook[]>([])
+  const [url, setUrl] = useState('')
+  const [eventIssues, setEventIssues] = useState(true)
+  const [eventPulls, setEventPulls] = useState(true)
+  const [eventReleases, setEventReleases] = useState(true)
+  const [eventPush, setEventPush] = useState(true)
+  const [secret, setSecret] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [selected, setSelected] = useState<string | null>(null)
+  const [deliveries, setDeliveries] = useState<WebhookDelivery[]>([])
+
+  const load = useCallback(async () => {
+    try {
+      const data = await api.get<{ webhooks: Webhook[] }>(`${base}/webhooks`)
+      setWebhooks(data.webhooks || [])
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }, [base])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  async function loadDeliveries(webhookId: string) {
+    setSelected(webhookId)
+    try {
+      const data = await api.get<{ deliveries: WebhookDelivery[] }>(
+        `${base}/webhooks/${encodeURIComponent(webhookId)}/deliveries?limit=25`,
+      )
+      setDeliveries(data.deliveries || [])
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function createWebhook(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    setError(null)
+    setMessage(null)
+    setSecret(null)
+    const events: string[] = []
+    if (eventIssues) events.push('issues')
+    if (eventPulls) events.push('pull_requests')
+    if (eventReleases) events.push('releases')
+    if (eventPush) events.push('push')
+    try {
+      const created = await api.post<Webhook>(`${base}/webhooks`, { url, events })
+      setUrl('')
+      setSecret(created.secret || '')
+      setMessage(`Webhook created for ${created.url}. Copy the signing secret now; it will not be shown again.`)
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function toggleWebhook(webhook: Webhook) {
+    setError(null)
+    try {
+      await api.patch(`${base}/webhooks/${encodeURIComponent(webhook.id)}`, { active: !webhook.active })
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function rotateSecret(webhook: Webhook) {
+    setError(null)
+    setMessage(null)
+    try {
+      const updated = await api.patch<Webhook>(`${base}/webhooks/${encodeURIComponent(webhook.id)}`, {
+        rotateSecret: true,
+      })
+      setSecret(updated.secret || '')
+      setMessage('Signing secret rotated. Update your endpoint now.')
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function deleteWebhook(webhook: Webhook) {
+    if (!window.confirm(`Delete webhook ${webhook.url}?`)) return
+    setError(null)
+    try {
+      await api.delete(`${base}/webhooks/${encodeURIComponent(webhook.id)}`)
+      if (selected === webhook.id) {
+        setSelected(null)
+        setDeliveries([])
+      }
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function pingWebhook(webhook: Webhook) {
+    setError(null)
+    try {
+      await api.post(`${base}/webhooks/${encodeURIComponent(webhook.id)}/ping`)
+      setMessage('Test ping queued.')
+      await loadDeliveries(webhook.id)
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function retryDelivery(webhookId: string, deliveryId: string) {
+    setError(null)
+    try {
+      await api.post(
+        `${base}/webhooks/${encodeURIComponent(webhookId)}/deliveries/${encodeURIComponent(deliveryId)}/retry`,
+      )
+      await loadDeliveries(webhookId)
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  return (
+    <section className="card form-card">
+      <h2>Webhooks</h2>
+      <p className="muted">
+        Send signed JSON deliveries to external endpoints when issues, pull requests, or releases change. Each request
+        includes <code>X-Nexora-Event</code>, <code>X-Nexora-Delivery</code>, and <code>X-Nexora-Signature</code>{' '}
+        (<code>sha256=HMAC(secret, body)</code>).
+      </p>
+      <ErrorBanner message={error} />
+      <SuccessBanner message={message} />
+      {secret ? (
+        <div className="banner banner-success token-reveal">
+          <div>
+            <strong>Signing secret</strong>
+            <code>{secret}</code>
+          </div>
+          <CopyButton value={secret} />
+        </div>
+      ) : null}
+      <form className="form-stack" onSubmit={createWebhook}>
+        <div className="form-grid">
+          <label>
+            <span>Payload URL</span>
+            <input
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="https://ci.example/hooks/nexora"
+              type="url"
+              required
+            />
+          </label>
+          <div>
+            <span className="field-label">Events</span>
+            <div className="button-row">
+              <label className="inline-check">
+                <input type="checkbox" checked={eventIssues} onChange={(e) => setEventIssues(e.target.checked)} />
+                <span>Issues</span>
+              </label>
+              <label className="inline-check">
+                <input type="checkbox" checked={eventPulls} onChange={(e) => setEventPulls(e.target.checked)} />
+                <span>Pull requests</span>
+              </label>
+              <label className="inline-check">
+                <input type="checkbox" checked={eventReleases} onChange={(e) => setEventReleases(e.target.checked)} />
+                <span>Releases</span>
+              </label>
+              <label className="inline-check">
+                <input type="checkbox" checked={eventPush} onChange={(e) => setEventPush(e.target.checked)} />
+                <span>Push</span>
+              </label>
+            </div>
+          </div>
+        </div>
+        <div className="form-actions">
+          <button type="submit" className="btn btn-primary" disabled={busy}>
+            {busy ? 'Creating…' : 'Add webhook'}
+          </button>
+        </div>
+      </form>
+
+      {webhooks.length === 0 ? (
+        <p className="muted">No webhooks configured.</p>
+      ) : (
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>URL</th>
+                <th>Events</th>
+                <th>Status</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {webhooks.map((webhook) => (
+                <tr key={webhook.id}>
+                  <td className="mono-wrap">{webhook.url}</td>
+                  <td>{webhook.events.join(', ')}</td>
+                  <td>{webhook.active ? 'active' : 'disabled'}</td>
+                  <td>
+                    <div className="button-row">
+                      <button type="button" className="btn btn-small" onClick={() => void loadDeliveries(webhook.id)}>
+                        Deliveries
+                      </button>
+                      <button type="button" className="btn btn-small" onClick={() => void pingWebhook(webhook)}>
+                        Ping
+                      </button>
+                      <button type="button" className="btn btn-small" onClick={() => void toggleWebhook(webhook)}>
+                        {webhook.active ? 'Disable' : 'Enable'}
+                      </button>
+                      <button type="button" className="btn btn-small" onClick={() => void rotateSecret(webhook)}>
+                        Rotate secret
+                      </button>
+                      <button type="button" className="btn btn-small btn-danger" onClick={() => void deleteWebhook(webhook)}>
+                        Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {selected ? (
+        <div>
+          <h3>Recent deliveries</h3>
+          {deliveries.length === 0 ? (
+            <p className="muted">No deliveries yet.</p>
+          ) : (
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Event</th>
+                    <th>Status</th>
+                    <th>Attempts</th>
+                    <th>Response</th>
+                    <th>Created</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {deliveries.map((delivery) => (
+                    <tr key={delivery.id}>
+                      <td>
+                        <code>{delivery.event}</code>
+                      </td>
+                      <td>{delivery.status}</td>
+                      <td>{delivery.attempts}</td>
+                      <td className="mono-wrap">
+                        {delivery.lastStatusCode ? `${delivery.lastStatusCode}` : '—'}
+                        {delivery.lastError ? ` ${delivery.lastError}` : ''}
+                      </td>
+                      <td>{timeAgo(delivery.createdAt)}</td>
+                      <td>
+                        {delivery.status === 'failed' || delivery.status === 'dead' || delivery.status === 'delivered' ? (
+                          <button
+                            type="button"
+                            className="btn btn-small"
+                            onClick={() => void retryDelivery(selected, delivery.id)}
+                          >
+                            Retry
+                          </button>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
+function DeployKeysSettings({ base }: { base: string }) {
+  const [keys, setKeys] = useState<Array<{ id: string; name: string; fingerprint: string; readOnly: boolean; createdAt: string; lastUsedAt?: string }>>([])
+  const [name, setName] = useState('')
+  const [publicKey, setPublicKey] = useState('')
+  const [readOnly, setReadOnly] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const load = useCallback(async () => {
+    try {
+      const data = await api.get<{ keys: Array<{ id: string; name: string; fingerprint: string; readOnly: boolean; createdAt: string; lastUsedAt?: string }> }>(`${base}/deploy-keys`)
+      setKeys(data.keys || [])
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }, [base])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  async function addKey(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    setError(null)
+    setMessage(null)
+    try {
+      await api.post(`${base}/deploy-keys`, { name, publicKey, readOnly })
+      setName('')
+      setPublicKey('')
+      setReadOnly(true)
+      setMessage('Deploy key added.')
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function removeKey(id: string) {
+    if (!window.confirm('Delete this deploy key?')) return
+    setError(null)
+    try {
+      await api.delete(`${base}/deploy-keys/${encodeURIComponent(id)}`)
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  return (
+    <section className="card form-card">
+      <h2>Deploy keys</h2>
+      <p className="muted">Repository-scoped SSH keys for CI or automation. Read-only keys can clone/fetch but cannot push.</p>
+      <ErrorBanner message={error} />
+      <SuccessBanner message={message} />
+      <form className="form-stack" onSubmit={addKey}>
+        <div className="form-grid">
+          <label>
+            <span>Name</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="ci-runner" maxLength={100} required />
+          </label>
+          <label>
+            <span>Public key</span>
+            <textarea value={publicKey} onChange={(e) => setPublicKey(e.target.value)} rows={2} placeholder="ssh-ed25519 AAAA..." required />
+          </label>
+        </div>
+        <label className="inline-check">
+          <input type="checkbox" checked={readOnly} onChange={(e) => setReadOnly(e.target.checked)} />
+          <span>Read-only (no push)</span>
+        </label>
+        <div className="form-actions">
+          <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Adding…' : 'Add deploy key'}</button>
+        </div>
+      </form>
+      {keys.length === 0 ? (
+        <p className="muted">No deploy keys yet.</p>
+      ) : (
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead><tr><th>Name</th><th>Fingerprint</th><th>Access</th><th>Last used</th><th /></tr></thead>
+            <tbody>
+              {keys.map((key) => (
+                <tr key={key.id}>
+                  <td>{key.name}</td>
+                  <td className="mono-wrap">{key.fingerprint}</td>
+                  <td>{key.readOnly ? 'read-only' : 'read/write'}</td>
+                  <td>{key.lastUsedAt ? timeAgo(key.lastUsedAt) : 'never'}</td>
+                  <td><button type="button" className="btn btn-small btn-danger" onClick={() => void removeKey(key.id)}>Remove</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+}
+
+export function RepoSettingsPage() {
+  const { repo, reloadRepo, canAdmin } = useRepo()
+  const base = repoApi(repo.owner.username, repo.name)
+  const [description, setDescription] = useState(repo.description)
+  const [homepageUrl, setHomepageUrl] = useState(repo.homepageUrl || '')
+  const [visibility, setVisibility] = useState<'public' | 'private'>(repo.visibility)
+  const [defaultBranch, setDefaultBranch] = useState(repo.defaultBranch)
+  const [acceptRemote, setAcceptRemote] = useState(repo.acceptRemoteContributions)
+  const [topics, setTopics] = useState((repo.topics || []).join(', '))
+  const [archived, setArchived] = useState(Boolean(repo.archived))
+  const [message, setMessage] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [members, setMembers] = useState<Member[]>([])
+  const [memberUsername, setMemberUsername] = useState('')
+  const [memberRole, setMemberRole] = useState('write')
+  const [grants, setGrants] = useState<
+    Array<{ id: string; actor: string; role: string; createdAt: string; revokedAt?: string }>
+  >([])
+  const [grantActor, setGrantActor] = useState('')
+  const [grantRole, setGrantRole] = useState('read')
+  const [templates, setTemplates] = useState<IssueTemplate[]>([])
+  const [templateName, setTemplateName] = useState('')
+  const [templateTitle, setTemplateTitle] = useState('')
+  const [templateBody, setTemplateBody] = useState('')
+  const [milestones, setMilestones] = useState<Milestone[]>([])
+  const [milestoneTitle, setMilestoneTitle] = useState('')
+  const [milestoneDescription, setMilestoneDescription] = useState('')
+  const [milestoneDue, setMilestoneDue] = useState('')
+  const [protections, setProtections] = useState<
+    Array<{ pattern: string; requiredApprovals: number; requiredChecks: string[]; requiredReviewers?: string[]; createdAt: string; updatedAt: string }>
+  >([])
+  const [protectionPattern, setProtectionPattern] = useState('main')
+  const [protectionApprovals, setProtectionApprovals] = useState('1')
+  const [protectionChecks, setProtectionChecks] = useState('')
+  const [protectionReviewers, setProtectionReviewers] = useState('')
+  const [tagProtections, setTagProtections] = useState<Array<{ pattern: string; createdAt: string }>>([])
+  const [tagPattern, setTagPattern] = useState('')
+
+  const loadMembers = useCallback(async () => {
+    if (!canAdmin) return
+    try {
+      const data = await api.get<{ members: Member[] }>(`${base}/members`)
+      setMembers(data.members || [])
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }, [base, canAdmin])
+
+  const loadGrants = useCallback(async () => {
+    if (!canAdmin || repo.visibility !== 'private') {
+      setGrants([])
+      return
+    }
+    try {
+      const data = await api.get<{ grants: Array<{ id: string; actor: string; role: string; createdAt: string; revokedAt?: string }> }>(
+        `${base}/grants`,
+      )
+      setGrants(data.grants || [])
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }, [base, canAdmin, repo.visibility])
+
+  useEffect(() => {
+    void loadMembers()
+  }, [loadMembers])
+
+  useEffect(() => {
+    void loadGrants()
+  }, [loadGrants])
+
+  const loadIssueExtras = useCallback(async () => {
+    if (!canAdmin) return
+    try {
+      const [templateData, milestoneData, protectionData, tagData] = await Promise.all([
+        api.get<{ templates: IssueTemplate[] }>(`${base}/issue-templates`),
+        api.get<{ milestones: Milestone[] }>(`${base}/milestones`),
+        api.get<{ protections: Array<{ pattern: string; requiredApprovals: number; requiredChecks: string[]; requiredReviewers?: string[]; createdAt: string; updatedAt: string }> }>(
+          `${base}/branch-protections`,
+        ),
+        api.get<{ protections: Array<{ pattern: string; createdAt: string }> }>(`${base}/tag-protections`),
+      ])
+      setTemplates(templateData.templates || [])
+      setMilestones(milestoneData.milestones || [])
+      setProtections(protectionData.protections || [])
+      setTagProtections(tagData.protections || [])
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }, [base, canAdmin])
+
+  useEffect(() => {
+    void loadIssueExtras()
+  }, [loadIssueExtras])
+
+  useEffect(() => {
+    setDescription(repo.description)
+    setHomepageUrl(repo.homepageUrl || '')
+    setVisibility(repo.visibility)
+    setDefaultBranch(repo.defaultBranch)
+    setAcceptRemote(repo.acceptRemoteContributions)
+    setTopics((repo.topics || []).join(', '))
+    setArchived(Boolean(repo.archived))
+  }, [repo])
+
+  if (!canAdmin) {
+    return (
+      <EmptyState title="Administrator access required">
+        <p className="muted">Only local repository owners and admins can change these settings.</p>
+      </EmptyState>
+    )
+  }
+
+  async function saveSettings(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    setError(null)
+    setMessage(null)
+    try {
+      await api.patch<Repository>(base, {
+        description,
+        homepageUrl,
+        visibility,
+        defaultBranch,
+        acceptRemoteContributions: acceptRemote,
+        archived,
+        topics: topics
+          .split(',')
+          .map((topic) => topic.trim())
+          .filter(Boolean),
+      })
+      await reloadRepo()
+      setMessage('Repository settings saved.')
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function addMember(event: FormEvent) {
+    event.preventDefault()
+    setError(null)
+    try {
+      await api.post(`${base}/members`, { username: memberUsername, role: memberRole })
+      setMemberUsername('')
+      await loadMembers()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function removeMember(username: string) {
+    setError(null)
+    try {
+      await api.delete(`${base}/members/${encodeURIComponent(username)}`)
+      await loadMembers()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function addGrant(event: FormEvent) {
+    event.preventDefault()
+    setError(null)
+    setMessage(null)
+    try {
+      await api.post(`${base}/grants`, { actor: grantActor.trim(), role: grantRole })
+      setGrantActor('')
+      setMessage('Remote grant recorded and queued for delivery.')
+      await loadGrants()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function saveProtection(event: FormEvent) {
+    event.preventDefault()
+    setError(null)
+    setMessage(null)
+    try {
+      await api.put(`${base}/branch-protections`, {
+        pattern: protectionPattern.trim(),
+        requiredApprovals: Number.parseInt(protectionApprovals, 10) || 0,
+        requiredChecks: protectionChecks
+          .split(',')
+          .map((check) => check.trim())
+          .filter(Boolean),
+        requiredReviewers: protectionReviewers
+          .split(',')
+          .map((reviewer) => reviewer.trim())
+          .filter(Boolean),
+      })
+      setMessage('Branch protection saved.')
+      await loadIssueExtras()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function saveTagProtection(event: FormEvent) {
+    event.preventDefault()
+    setError(null)
+    setMessage(null)
+    try {
+      await api.put(`${base}/tag-protections`, { pattern: tagPattern.trim() })
+      setTagPattern('')
+      setMessage('Tag protection saved.')
+      await loadIssueExtras()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function deleteTagProtection(pattern: string) {
+    setError(null)
+    setMessage(null)
+    try {
+      await api.delete(`${base}/tag-protections?pattern=${encodeURIComponent(pattern)}`)
+      await loadIssueExtras()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function deleteProtection(pattern: string) {
+    setError(null)
+    setMessage(null)
+    try {
+      await api.delete(`${base}/branch-protections?pattern=${encodeURIComponent(pattern)}`)
+      await loadIssueExtras()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function createTemplate(event: FormEvent) {
+    event.preventDefault()
+    setError(null)
+    setMessage(null)
+    try {
+      await api.post(`${base}/issue-templates`, { name: templateName, title: templateTitle, body: templateBody })
+      setTemplateName('')
+      setTemplateTitle('')
+      setTemplateBody('')
+      setMessage('Issue template created.')
+      await loadIssueExtras()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function deleteTemplate(id: string) {
+    setError(null)
+    setMessage(null)
+    try {
+      await api.delete(`${base}/issue-templates/${id}`)
+      await loadIssueExtras()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function createMilestone(event: FormEvent) {
+    event.preventDefault()
+    setError(null)
+    setMessage(null)
+    try {
+      await api.post(`${base}/milestones`, {
+        title: milestoneTitle,
+        description: milestoneDescription,
+        dueOn: milestoneDue || null,
+      })
+      setMilestoneTitle('')
+      setMilestoneDescription('')
+      setMilestoneDue('')
+      setMessage('Milestone created.')
+      await loadIssueExtras()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function toggleMilestone(milestone: Milestone) {
+    setError(null)
+    setMessage(null)
+    try {
+      await api.post(`${base}/milestones/${milestone.number}/state`, {
+        state: milestone.state === 'open' ? 'closed' : 'open',
+      })
+      await loadIssueExtras()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function revokeGrant(actor: string) {
+    setError(null)
+    setMessage(null)
+    try {
+      await api.delete(`${base}/grants?actor=${encodeURIComponent(actor)}&reason=revoked-via-ui`)
+      setMessage('Grant revoked; private cache purge queued on the remote instance.')
+      await loadGrants()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  const activeGrants = grants.filter((grant) => !grant.revokedAt)
+
+  return (
+    <div className="settings-layout">
+      <h2>Repository settings</h2>
+      <ErrorBanner message={error} />
+      <SuccessBanner message={message} />
+      <form className="card form-card" onSubmit={saveSettings}>
+        <label>
+          <span>Description</span>
+          <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} maxLength={2000} />
+        </label>
+        <label>
+          <span>Homepage URL</span>
+          <input value={homepageUrl} onChange={(e) => setHomepageUrl(e.target.value)} placeholder="https://example.com" maxLength={500} />
+        </label>
+        <label>
+          <span>Topics (comma-separated, max 10)</span>
+          <input
+            value={topics}
+            onChange={(e) => setTopics(e.target.value)}
+            placeholder="git, federation, golang"
+          />
+        </label>
+        <div className="form-grid">
+          <label>
+            <span>Visibility</span>
+            <select value={visibility} onChange={(e) => setVisibility(e.target.value as 'public' | 'private')}>
+              <option value="public">Public</option>
+              <option value="private">Private</option>
+            </select>
+          </label>
+          <label>
+            <span>Default branch</span>
+            <input value={defaultBranch} onChange={(e) => setDefaultBranch(e.target.value)} />
+          </label>
+        </div>
+        <label className="checkbox-row">
+          <input type="checkbox" checked={acceptRemote} onChange={(e) => setAcceptRemote(e.target.checked)} />
+          <span>Allow remote actors to open issues and pull requests on this repository</span>
+        </label>
+        <label className="checkbox-row">
+          <input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} />
+          <span>Archive repository (read-only: rejects Git pushes, issues, pull requests, reviews, and comments)</span>
+        </label>
+        {visibility === 'public' && repo.visibility === 'private' ? (
+          <p className="warning-text">Changing a private repository to public exposes its metadata and history.</p>
+        ) : null}
+        <div className="form-actions">
+          <button type="submit" className="btn btn-primary" disabled={busy}>
+            {busy ? 'Saving…' : 'Save settings'}
+          </button>
+        </div>
+      </form>
+
+      <section className="card form-card">
+        <h2>Collaborators</h2>
+        <p className="muted">Local users with access to this repository. Remote actors can be granted access through the federation API.</p>
+        <form className="inline-form" onSubmit={addMember}>
+          <input value={memberUsername} onChange={(e) => setMemberUsername(e.target.value)} placeholder="username" required />
+          <select value={memberRole} onChange={(e) => setMemberRole(e.target.value)}>
+            <option value="read">read</option>
+            <option value="write">write</option>
+            <option value="admin">admin</option>
+          </select>
+          <button type="submit" className="btn btn-primary">
+            Add collaborator
+          </button>
+        </form>
+        {members.length === 0 ? (
+          <p className="muted">No collaborators yet.</p>
+        ) : (
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>Role</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {members.map((member) => (
+                  <tr key={member.actor.id}>
+                    <td>
+                      <Link to={`/users/${member.actor.username}`}>{member.actor.username}</Link>
+                    </td>
+                    <td>{member.role}</td>
+                    <td>
+                      <button type="button" className="btn btn-small btn-danger" onClick={() => removeMember(member.actor.username)}>
+                        Remove
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="card form-card">
+        <h2>Branch protection</h2>
+        <p className="muted">
+          Require approving reviews on the current head commit before a pull request can be merged into a matching
+          branch. Patterns support shell-style wildcards such as <code>main</code> or <code>release/*</code>.
+        </p>
+        <form className="inline-form" onSubmit={saveProtection}>
+          <input
+            value={protectionPattern}
+            onChange={(e) => setProtectionPattern(e.target.value)}
+            placeholder="main"
+            aria-label="Branch pattern"
+            required
+          />
+          <input
+            type="number"
+            min={0}
+            max={20}
+            value={protectionApprovals}
+            onChange={(e) => setProtectionApprovals(e.target.value)}
+            aria-label="Required approvals"
+            style={{ width: '110px' }}
+            required
+          />
+          <input
+            value={protectionChecks}
+            onChange={(e) => setProtectionChecks(e.target.value)}
+            placeholder="Required checks (e.g. ci/build)"
+            aria-label="Required status checks"
+          />
+          <input
+            value={protectionReviewers}
+            onChange={(e) => setProtectionReviewers(e.target.value)}
+            placeholder="Required reviewers (comma-separated usernames/URIs)"
+            aria-label="Required reviewers"
+          />
+          <button type="submit" className="btn btn-primary">
+            Save protection
+          </button>
+        </form>
+        {protections.length === 0 ? (
+          <p className="muted small">No branch protections configured.</p>
+        ) : (
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr><th>Pattern</th><th>Required approvals</th><th>Required checks</th><th>Required reviewers</th><th /></tr>
+              </thead>
+              <tbody>
+                {protections.map((protection) => (
+                  <tr key={protection.pattern}>
+                    <td><code>{protection.pattern}</code></td>
+                    <td>{protection.requiredApprovals}</td>
+                    <td>{(protection.requiredChecks || []).join(', ') || '—'}</td>
+                    <td>{(protection.requiredReviewers || []).join(', ') || '—'}</td>
+                    <td>
+                      <button type="button" className="btn btn-small btn-danger" onClick={() => deleteProtection(protection.pattern)}>
+                        Remove
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="card form-card">
+        <h2>Tag protection</h2>
+        <p className="muted">Reject pushes that create, update, or delete matching tags (shell-style wildcards such as <code>v*</code> or <code>release-*</code>).</p>
+        <form className="inline-form" onSubmit={saveTagProtection}>
+          <input
+            value={tagPattern}
+            onChange={(e) => setTagPattern(e.target.value)}
+            placeholder="release-*"
+            aria-label="Tag pattern"
+            required
+          />
+          <button type="submit" className="btn btn-primary">Save tag protection</button>
+        </form>
+        {tagProtections.length === 0 ? (
+          <p className="muted small">No protected tags configured.</p>
+        ) : (
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead><tr><th>Pattern</th><th>Created</th><th /></tr></thead>
+              <tbody>
+                {tagProtections.map((protection) => (
+                  <tr key={protection.pattern}>
+                    <td><code>{protection.pattern}</code></td>
+                    <td>{formatDate(protection.createdAt)}</td>
+                    <td>
+                      <button type="button" className="btn btn-small btn-danger" onClick={() => void deleteTagProtection(protection.pattern)}>
+                        Remove
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="card form-card">
+        <h2>Issue templates</h2>
+        <p className="muted">Templates prefill the new-issue form. Available to repository writers and admins.</p>
+        <form className="form-stack" onSubmit={createTemplate}>
+          <div className="form-grid">
+            <label>
+              <span>Name</span>
+              <input value={templateName} onChange={(e) => setTemplateName(e.target.value)} placeholder="bug-report" required />
+            </label>
+            <label>
+              <span>Default title</span>
+              <input value={templateTitle} onChange={(e) => setTemplateTitle(e.target.value)} placeholder="Bug: " />
+            </label>
+          </div>
+          <label>
+            <span>Default body</span>
+            <textarea value={templateBody} onChange={(e) => setTemplateBody(e.target.value)} rows={3} placeholder="Steps to reproduce…" />
+          </label>
+          <div className="form-actions">
+            <button type="submit" className="btn btn-primary">
+              Create template
+            </button>
+          </div>
+        </form>
+        {templates.length > 0 ? (
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr><th>Name</th><th>Default title</th><th /></tr>
+              </thead>
+              <tbody>
+                {templates.map((template) => (
+                  <tr key={template.id}>
+                    <td>{template.name}</td>
+                    <td>{template.title || '—'}</td>
+                    <td>
+                      <button type="button" className="btn btn-small btn-danger" onClick={() => deleteTemplate(template.id)}>
+                        Delete
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="muted small">No templates yet.</p>
+        )}
+      </section>
+
+      <section className="card form-card">
+        <h2>Milestones</h2>
+        <form className="form-stack" onSubmit={createMilestone}>
+          <div className="form-grid">
+            <label>
+              <span>Title</span>
+              <input value={milestoneTitle} onChange={(e) => setMilestoneTitle(e.target.value)} placeholder="v1.0" required />
+            </label>
+            <label>
+              <span>Due date</span>
+              <input type="date" value={milestoneDue} onChange={(e) => setMilestoneDue(e.target.value)} />
+            </label>
+          </div>
+          <label>
+            <span>Description</span>
+            <textarea value={milestoneDescription} onChange={(e) => setMilestoneDescription(e.target.value)} rows={2} />
+          </label>
+          <div className="form-actions">
+            <button type="submit" className="btn btn-primary">
+              Create milestone
+            </button>
+          </div>
+        </form>
+        {milestones.length === 0 ? (
+          <p className="muted small">No milestones yet.</p>
+        ) : (
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr><th>#</th><th>Title</th><th>State</th><th>Due</th><th /></tr>
+              </thead>
+              <tbody>
+                {milestones.map((milestone) => (
+                  <tr key={milestone.id}>
+                    <td>{milestone.number}</td>
+                    <td>{milestone.title}</td>
+                    <td>{milestone.state}</td>
+                    <td>{milestone.dueOn || '—'}</td>
+                    <td>
+                      <button type="button" className="btn btn-small" onClick={() => toggleMilestone(milestone)}>
+                        {milestone.state === 'open' ? 'Close' : 'Reopen'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {repo.visibility === 'private' ? (
+        <section className="card form-card">
+          <h2>Remote federation grants</h2>
+          <p className="muted">
+            Remote actors with read or write access. Grants are delivered privately to the actor's home instance.
+            Remote actors can never hold admin or ownership.
+          </p>
+          <form className="inline-form" onSubmit={addGrant}>
+            <input
+              value={grantActor}
+              onChange={(e) => setGrantActor(e.target.value)}
+              placeholder="https://other.example/users/alice"
+              required
+            />
+            <select value={grantRole} onChange={(e) => setGrantRole(e.target.value)}>
+              <option value="read">read</option>
+              <option value="write">write</option>
+            </select>
+            <button type="submit" className="btn btn-primary">
+              Grant access
+            </button>
+          </form>
+          {activeGrants.length === 0 ? (
+            <p className="muted">No active remote grants.</p>
+          ) : (
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Actor</th>
+                    <th>Role</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {activeGrants.map((grant) => (
+                    <tr key={grant.id}>
+                      <td className="mono-wrap">{grant.actor}</td>
+                      <td>{grant.role}</td>
+                      <td>
+                        <button type="button" className="btn btn-small btn-danger" onClick={() => revokeGrant(grant.actor)}>
+                          Revoke
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      <DeployKeysSettings base={base} />
+      <WebhooksSettings base={base} />
+    </div>
+  )
+}

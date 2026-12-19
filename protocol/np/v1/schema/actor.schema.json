@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexora.dev/protocol/np/v1/schema/actor.schema.json",
+  "title": "NP/1 Actor Document",
+  "type": "object",
+  "required": [
+    "id",
+    "type",
+    "kind",
+    "username",
+    "domain",
+    "displayName",
+    "instance",
+    "createdAt",
+    "publicKeys"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uri"
+    },
+    "type": {
+      "const": "Actor"
+    },
+    "kind": {
+      "const": "user"
+    },
+    "username": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,38}$"
+    },
+    "domain": {
+      "type": "string",
+      "minLength": 1
+    },
+    "displayName": {
+      "type": "string"
+    },
+    "bio": {
+      "type": "string"
+    },
+    "avatarUrl": {
+      "type": "string"
+    },
+    "instance": {
+      "type": "string",
+      "format": "uri"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "publicKeys": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "algorithm", "publicKey"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uri"
+          },
+          "algorithm": {
+            "const": "ed25519"
+          },
+          "publicKey": {
+            "type": "string",
+            "minLength": 1
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}

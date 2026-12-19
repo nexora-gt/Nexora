@@ -1,0 +1,23 @@
+# Go
+/bin/
+*.exe
+*.test
+*.out
+coverage.*
+
+# Local runtime data
+/data/
+/var/
+.env
+*.local
+
+# Frontend
+/web/node_modules/
+/web/dist/*
+!/web/dist/.placeholder
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
