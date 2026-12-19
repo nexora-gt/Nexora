@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, errorMessage } from './api'
@@ -91,7 +92,7 @@ export function OrgPage() {
   if (!org) {
     return (
       <div>
-        <PageHeader title="Organization not found" />
+        <PageHeader title={t("Organization not found")} />
         <ErrorBanner message={error} />
       </div>
     )
@@ -106,14 +107,13 @@ export function OrgPage() {
       <PageHeader
         title={org.actor.displayName || org.actor.username}
         subtitle={
-          <>
-            Organization · <code>{org.actor.uri}</code>
+          <>{t("Organization ·")} <code>{org.actor.uri}</code>
           </>
         }
         actions={
           canManage ? (
             <button type="button" className="btn btn-primary" onClick={() => setShowCreateRepo((v) => !v)}>
-              {showCreateRepo ? 'Close' : 'New repository'}
+              {showCreateRepo ? t("Close") : t("New repository")}
             </button>
           ) : null
         }
@@ -135,9 +135,9 @@ export function OrgPage() {
       <ErrorBanner message={error} />
 
       <section className="section">
-        <h2>Repositories</h2>
+        <h2>{t("Repositories")}</h2>
         {org.repositories.length === 0 ? (
-          <p className="muted">No public repositories in this organization yet.</p>
+          <p className="muted">{t("No public repositories in this organization yet.")}</p>
         ) : (
           <div className="repo-grid">
             {org.repositories.map((repo) => (
@@ -148,7 +148,7 @@ export function OrgPage() {
       </section>
 
       <section className="section">
-        <h2>Members</h2>
+        <h2>{t("Members")}</h2>
         <ErrorBanner message={memberError} />
         <div className="card">
           {members.map((member) => (
@@ -157,7 +157,7 @@ export function OrgPage() {
                 {member.actor.displayName || member.actor.username}
               </Link>
               <span className="muted">@{member.actor.username}</span>
-              <span className="badge">{member.role}</span>
+              <span className="badge">{t(member.role)}</span>
               {canManage && (member.role !== 'owner' || isOwner) ? (
                 <>
                   {member.role !== 'owner' || isOwner ? (
@@ -179,9 +179,9 @@ export function OrgPage() {
                           .catch((err) => setMemberError(errorMessage(err)))
                       }}
                     >
-                      <option value="member">member</option>
-                      <option value="admin">admin</option>
-                      {isOwner ? <option value="owner">owner</option> : null}
+                      <option value="member">{t("member")}</option>
+                      <option value="admin">{t("admin")}</option>
+                      {isOwner ? <option value="owner">{t("owner")}</option> : null}
                     </select>
                   ) : null}
                   <button
@@ -189,9 +189,7 @@ export function OrgPage() {
                     className="btn btn-small"
                     disabled={memberBusy}
                     onClick={() => void removeMember(member.actor.username)}
-                  >
-                    Remove
-                  </button>
+                  >{t("Remove")} </button>
                 </>
               ) : null}
             </div>
@@ -204,25 +202,23 @@ export function OrgPage() {
               void saveMember(event, username, role).then(() => setUsername(''))
             }}
           >
-            <h3>Add or update member</h3>
+            <h3>{t("Add or update member")}</h3>
             <div className="form-grid">
               <label>
-                <span>Username</span>
+                <span>{t("Username")}</span>
                 <input value={username} onChange={(e) => setUsername(e.target.value)} required />
               </label>
               <label>
-                <span>Role</span>
+                <span>{t("Role")}</span>
                 <select value={role} onChange={(e) => setRole(e.target.value)}>
-                  <option value="member">member — read repositories</option>
-                  <option value="admin">admin — manage repositories and members</option>
-                  {isOwner ? <option value="owner">owner — full control</option> : null}
+                  <option value="member">{t("member — read repositories")}</option>
+                  <option value="admin">{t("admin — manage repositories and members")}</option>
+                  {isOwner ? <option value="owner">{t("owner — full control")}</option> : null}
                 </select>
               </label>
             </div>
             <div className="form-actions">
-              <button type="submit" className="btn btn-primary" disabled={memberBusy}>
-                Save member
-              </button>
+              <button type="submit" className="btn btn-primary" disabled={memberBusy}>{t("Save member")} </button>
             </div>
           </form>
         ) : null}

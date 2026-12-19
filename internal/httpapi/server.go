@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"nexora.dev/nexora/internal/auth"
@@ -63,8 +64,10 @@ type Server struct {
 	apiLimiter         requestLimiter
 	authLimiter        requestLimiter
 	fedLimiter         requestLimiter
+	relayMu            sync.Mutex
 	relayClient        *relay.Client
 	relayCancel        context.CancelFunc
+	relayState         relayRuntimeState
 	trustedProxies     []*net.IPNet
 }
 
@@ -94,6 +97,10 @@ func NewWithKeyring(cfg config.Config, db *storage.DB, keyring *identity.Keyring
 	instancePrivateKey, err := keyring.DecryptPrivateKey(sealedPrivateKey)
 	if err != nil {
 		return nil, fmt.Errorf("decrypt instance key: %w", err)
+	}
+	cfg, relayState, err := loadRelayRuntimeState(context.Background(), db, keyring, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("load relay settings: %w", err)
 	}
 	repos := repository.NewService(db, cfg, actors)
 	issues := issue.NewService(db, cfg, repos, actors)
@@ -136,14 +143,18 @@ func NewWithKeyring(cfg config.Config, db *storage.DB, keyring *identity.Keyring
 	s.registerRoutes()
 	fed.Start(context.Background())
 	webhooks.Start(context.Background())
-	s.startRelayReceiver()
+	s.applyRelayRuntime(cfg, relayState)
 	return s, nil
 }
 
 // Close stops background federation and relay workers.
 func (s *Server) Close() {
-	if s.relayCancel != nil {
-		s.relayCancel()
+	s.relayMu.Lock()
+	cancel := s.relayCancel
+	s.relayCancel = nil
+	s.relayMu.Unlock()
+	if cancel != nil {
+		cancel()
 	}
 	if s.webhooks != nil {
 		s.webhooks.Close()
@@ -172,6 +183,11 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/v1/admin/federation/cleanup", s.handleFederationCleanup)
 	s.mux.HandleFunc("POST /api/v1/admin/keys/instance/rotate", s.handleRotateInstanceKey)
 	s.mux.HandleFunc("POST /api/v1/admin/keys/master/rotate", s.handleRotateMasterKey)
+	s.mux.HandleFunc("GET /api/v1/admin/relay", s.handleAdminRelayStatus)
+	s.mux.HandleFunc("POST /api/v1/admin/relay/register", s.handleAdminRegisterRelay)
+	s.mux.HandleFunc("PUT /api/v1/admin/relay", s.handleAdminConfigureRelay)
+	s.mux.HandleFunc("DELETE /api/v1/admin/relay", s.handleAdminDisconnectRelay)
+	s.mux.HandleFunc("POST /api/v1/admin/relay/rotate-token", s.handleAdminRotateRelayToken)
 	s.mux.HandleFunc("POST /api/v1/user/keys/rotate", s.handleRotateActorKey)
 	s.mux.HandleFunc("GET /api/v1/admin/instance-blocks", s.handleListInstanceBlocks)
 	s.mux.HandleFunc("POST /api/v1/admin/instance-blocks", s.handleCreateInstanceBlock)

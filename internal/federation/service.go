@@ -48,9 +48,10 @@ type Service struct {
 	logger             *slog.Logger
 	wake               chan struct{}
 
-	keyMu  sync.RWMutex
-	cancel context.CancelFunc
-	wg     sync.WaitGroup
+	keyMu   sync.RWMutex
+	relayMu sync.RWMutex
+	cancel  context.CancelFunc
+	wg      sync.WaitGroup
 }
 
 func NewService(
@@ -164,10 +165,13 @@ func (s *Service) localOrigin() string {
 // cannot route it. The request keeps its original NP/1 signature so the
 // receiving instance verifies the same bytes on either path.
 func (s *Service) doRequest(req *http.Request) (*http.Response, error) {
-	if s.relay != nil && req != nil && req.URL != nil {
+	s.relayMu.RLock()
+	relayClient := s.relay
+	s.relayMu.RUnlock()
+	if relayClient != nil && req != nil && req.URL != nil {
 		target := strings.ToLower(req.URL.Scheme) + "://" + strings.ToLower(req.URL.Host)
 		if target != strings.ToLower(s.localOrigin()) {
-			resp, err := s.relay.Tunnel(req)
+			resp, err := relayClient.Tunnel(req)
 			if err == nil {
 				return resp, nil
 			}
@@ -175,6 +179,14 @@ func (s *Service) doRequest(req *http.Request) (*http.Response, error) {
 		}
 	}
 	return s.client.Do(req)
+}
+
+// SetRelayClient swaps the relay transport used for outbound federation
+// requests. Passing nil disables relay routing and uses direct HTTPS only.
+func (s *Service) SetRelayClient(client *relay.Client) {
+	s.relayMu.Lock()
+	s.relay = client
+	s.relayMu.Unlock()
 }
 
 func (s *Service) IsBlocked(ctx context.Context, origin string) (bool, error) {

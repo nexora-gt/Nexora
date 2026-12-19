@@ -1,3 +1,4 @@
+import { getLocale, t } from './i18n'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { Repository } from './types'
@@ -6,7 +7,7 @@ export function formatDate(value?: string): string {
   if (!value) return '—'
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
-  return date.toLocaleString(undefined, {
+  return date.toLocaleString(getLocale() === 'ja' ? 'ja-JP' : undefined, {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -20,13 +21,13 @@ export function timeAgo(value?: string): string {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
   const seconds = Math.floor((Date.now() - date.getTime()) / 1000)
-  if (seconds < 60) return 'just now'
+  if (seconds < 60) return t('just now')
   const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes}m ago`
+  if (minutes < 60) return t('{n}m ago', { n: minutes })
   const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours}h ago`
+  if (hours < 24) return t('{n}h ago', { n: hours })
   const days = Math.floor(hours / 24)
-  if (days < 30) return `${days}d ago`
+  if (days < 30) return t('{n}d ago', { n: days })
   return formatDate(value)
 }
 
@@ -70,7 +71,7 @@ export function ActorLink({ uri }: { uri: string }) {
   }
   return (
     <span className="actor-link remote" title={uri}>
-      {handle} <span className="remote-badge">remote</span>
+      {handle} <span className="remote-badge">{t("remote")}</span>
     </span>
   )
 }
@@ -84,14 +85,14 @@ export function Avatar({ name, src, size = 'md' }: { name: string; src?: string;
 }
 
 export function VisibilityBadge({ visibility }: { visibility: string }) {
-  return <span className={`badge badge-${visibility}`}>{visibility}</span>
+  return <span className={`badge badge-${visibility}`}>{t(visibility)}</span>
 }
 
 export function StateBadge({ state }: { state: string }) {
-  return <span className={`badge badge-state-${state}`}>{state}</span>
+  return <span className={`badge badge-state-${state}`}>{t(state)}</span>
 }
 
-export function CopyButton({ value, label = 'Copy' }: { value: string; label?: string }) {
+export function CopyButton({ value, label = t('Copy') }: { value: string; label?: string }) {
   const [copied, setCopied] = useState(false)
   async function copy() {
     try {
@@ -104,7 +105,7 @@ export function CopyButton({ value, label = 'Copy' }: { value: string; label?: s
   }
   return (
     <button type="button" className="btn btn-small" onClick={copy}>
-      {copied ? 'Copied' : label}
+      {copied ? t('Copied') : label}
     </button>
   )
 }
@@ -127,7 +128,7 @@ export function SuccessBanner({ message }: { message?: string | null }) {
   )
 }
 
-export function LoadingBlock({ label = 'Loading…' }: { label?: string }) {
+export function LoadingBlock({ label = t('Loading…') }: { label?: string }) {
   return <div className="loading-block">{label}</div>
 }
 
@@ -161,11 +162,11 @@ export function RepoCard({ repo }: { repo: Repository }) {
         </Link>
         <VisibilityBadge visibility={repo.visibility} />
       </div>
-      {repo.description ? <p className="muted">{repo.description}</p> : <p className="muted">No description.</p>}
+      {repo.description ? <p className="muted">{repo.description}</p> : <p className="muted">{t("No description.")}</p>}
       <div className="repo-card-meta">
         <span className="instance-pill">{repo.owner.domain}</span>
-        <span>Updated {timeAgo(repo.updatedAt)}</span>
-        {repo.viewerRole ? <span className="role-chip">{repo.viewerRole}</span> : null}
+        <span>{t("Updated")} {timeAgo(repo.updatedAt)}</span>
+        {repo.viewerRole ? <span className="role-chip">{t(repo.viewerRole)}</span> : null}
       </div>
     </article>
   )
@@ -173,11 +174,11 @@ export function RepoCard({ repo }: { repo: Repository }) {
 
 export function PatchView({ patch }: { patch: string }) {
   if (!patch || !patch.trim()) {
-    return <div className="empty-state">No textual diff.</div>
+    return <div className="empty-state">{t("No textual diff.")}</div>
   }
   const lines = patch.split('\n')
   return (
-    <pre className="diff-view" aria-label="Patch">
+    <pre className="diff-view" aria-label={t("Patch")}>
       {lines.map((line, index) => {
         let cls = 'diff-line'
         if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff --git') || line.startsWith('index ')) {
@@ -201,7 +202,7 @@ export function PatchView({ patch }: { patch: string }) {
 
 export function TextBlock({ text }: { text: string }) {
   if (!text || !text.trim()) {
-    return <p className="muted">No description provided.</p>
+    return <p className="muted">{t("No description provided.")}</p>
   }
   return <div className="prose">{text}</div>
 }

@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -65,6 +66,7 @@ func newStubRelay(t *testing.T) *stubRelay {
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /relay/v1/instances/register", sr.handleRegister)
+	mux.HandleFunc("POST /relay/v1/instances/rotate-token", sr.handleRotateToken)
 	mux.HandleFunc("POST /relay/v1/connect", sr.handleConnect)
 	mux.HandleFunc("POST /relay/v1/tunnel/request", sr.handleTunnelRequest)
 	mux.HandleFunc("POST /relay/v1/tunnel/response", sr.handleTunnelResponse)
@@ -124,6 +126,29 @@ func (sr *stubRelay) handleRegister(w http.ResponseWriter, r *http.Request) {
 		"token":      token,
 		"relay":      sr.server.URL,
 	})
+}
+
+func (sr *stubRelay) handleRotateToken(w http.ResponseWriter, r *http.Request) {
+	header := strings.TrimSpace(r.Header.Get("Authorization"))
+	if len(header) < 7 || !strings.EqualFold(header[:7], "bearer ") {
+		sr.writeError(w, http.StatusUnauthorized, "unauthorized", "bad token")
+		return
+	}
+	oldToken := strings.TrimSpace(header[7:])
+	sr.mu.Lock()
+	defer sr.mu.Unlock()
+	origin, ok := sr.origins[oldToken]
+	if !ok {
+		sr.writeError(w, http.StatusUnauthorized, "unauthorized", "bad token")
+		return
+	}
+	delete(sr.origins, oldToken)
+	sr.next++
+	newToken := "nrel_rotated_" + strconv.Itoa(sr.next) + "_" + strings.Repeat("y", sr.next)
+	sr.tokens[origin] = newToken
+	sr.origins[newToken] = origin
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"origin": origin, "token": newToken, "relay": sr.server.URL})
 }
 
 func (sr *stubRelay) count(methodPath string) int {

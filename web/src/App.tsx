@@ -1,3 +1,4 @@
+import { t, getLocale, toggleLocale } from './i18n'
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { api } from './api'
@@ -89,7 +90,7 @@ function Layout() {
       <header className="site-header">
         <div className="container header-inner">
           <div className="brand-group">
-            <Link to="/" className="brand" aria-label="Nexora home">
+            <Link to="/" className="brand" aria-label={t("Nexora home")}>
               <span className="brand-mark" aria-hidden="true">
                 N
               </span>
@@ -100,34 +101,31 @@ function Layout() {
               {instance?.domain || window.location.host}
             </span>
           </div>
-          <nav className="main-nav" aria-label="Main">
-            <NavLink to="/explore" className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>
-              Explore
-            </NavLink>
-            <NavLink to="/search" className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>
-              Search
-            </NavLink>
-            <NavLink to="/snippets" className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>
-              Snippets
-            </NavLink>
+          <nav className="main-nav" aria-label={t("Main")}>
+            <NavLink to="/explore" className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>{t("Explore")} </NavLink>
+            <NavLink to="/search" className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>{t("Search")} </NavLink>
+            <NavLink to="/snippets" className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>{t("Snippets")} </NavLink>
             {actor ? (
               <>
-                <NavLink to="/" end className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>
-                  Dashboard
-                </NavLink>
-                <NavLink to="/federation" className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>
-                  Federation
-                </NavLink>
+                <NavLink to="/" end className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>{t("Dashboard")} </NavLink>
+                <NavLink to="/federation" className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>{t("Federation")} </NavLink>
                 {actor.isAdmin ? (
-                  <NavLink to="/admin" className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>
-                    Admin
-                  </NavLink>
+                  <NavLink to="/admin" className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>{t("Admin")} </NavLink>
                 ) : null}
               </>
             ) : null}
           </nav>
           <div className="header-actions">
-            <button type="button" className="icon-btn" onClick={toggle} aria-label="Toggle color theme">
+            <button
+              type="button"
+              className="btn btn-small"
+              onClick={toggleLocale}
+              aria-label={t('Switch language')}
+              title={t('Switch language')}
+            >
+              {getLocale() === 'ja' ? 'EN' : '日本語'}
+            </button>
+            <button type="button" className="icon-btn" onClick={toggle} aria-label={t("Toggle color theme")}>
               {theme === 'dark' ? '☀' : '☾'}
             </button>
             {actor ? (
@@ -147,21 +145,13 @@ function Layout() {
                   <Avatar name={actor.displayName || actor.username} src={actor.avatarUrl} size="sm" />
                   <span>{actor.displayName || actor.username}</span>
                 </Link>
-                <Link to="/settings" className="nav-link">
-                  Settings
-                </Link>
-                <button type="button" className="btn btn-small" onClick={handleLogout}>
-                  Sign out
-                </button>
+                <Link to="/settings" className="nav-link">{t("Settings")} </Link>
+                <button type="button" className="btn btn-small" onClick={handleLogout}>{t("Sign out")} </button>
               </>
             ) : (
               <>
-                <Link to="/login" className="nav-link">
-                  Sign in
-                </Link>
-                <Link to="/register" className="btn btn-primary btn-small">
-                  Register
-                </Link>
+                <Link to="/login" className="nav-link">{t("Sign in")} </Link>
+                <Link to="/register" className="btn btn-primary btn-small">{t("Register")} </Link>
               </>
             )}
           </div>
@@ -175,9 +165,9 @@ function Layout() {
       <footer className="site-footer">
         <div className="container footer-inner">
           <span>
-            Nexora {instance?.version || ''} · NP/1 · <Link to="/explore">Explore</Link>
+            Nexora {instance?.version || ''} · NP/1 · <Link to="/explore">{t("Explore")}</Link>
           </span>
-          <span className="muted">Federation must not compromise local autonomy.</span>
+          <span className="muted">{t("Federation must not compromise local autonomy.")}</span>
         </div>
       </footer>
     </div>

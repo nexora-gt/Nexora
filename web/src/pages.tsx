@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { useCallback, useEffect, useState, type FormEvent, type MouseEvent } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, errorMessage } from './api'
@@ -36,59 +37,46 @@ function LandingPage({ instance }: { instance: InstanceInfo | null }) {
       <section className="hero">
         <div className="hero-kicker">
           <span className="status-dot" />
-          {instance ? `${instance.name} · ${instance.domain}` : 'Federated Git forge'}
+          {instance ? `${instance.name} · ${instance.domain}` : t("Federated Git forge")}
         </div>
-        <h1>
-          Code belongs to the people who <span className="gradient-text">write it.</span>
+        <h1>{t("Code belongs to the people who")} <span className="gradient-text">{t("write it.")}</span>
         </h1>
-        <p className="hero-lead">
-          Nexora is a lightweight, federated Git forge. Run your own instance, keep control of your
-          repositories, and collaborate with other instances without handing anyone administrative power.
-        </p>
+        <p className="hero-lead">{t("Nexora is a lightweight, federated Git forge. Run your own instance, keep control of your repositories, and collaborate with other instances without handing anyone administrative power.")} </p>
         <div className="hero-actions">
-          <Link to="/register" className="btn btn-primary">
-            Create an account
-          </Link>
-          <Link to="/explore" className="btn">
-            Explore repositories
-          </Link>
+          <Link to="/register" className="btn btn-primary">{t("Create an account")} </Link>
+          <Link to="/explore" className="btn">{t("Explore repositories")} </Link>
         </div>
       </section>
 
-      <section className="feature-grid" aria-label="Core principles">
+      <section className="feature-grid" aria-label={t("Core principles")}>
         <article className="card feature-card">
           <span className="feature-index">01</span>
-          <h2>Decentralized</h2>
-          <p>No central server is required. Every account belongs to a home instance you choose.</p>
+          <h2>{t("Decentralized")}</h2>
+          <p>{t("No central server is required. Every account belongs to a home instance you choose.")}</p>
         </article>
         <article className="card feature-card">
           <span className="feature-index">02</span>
-          <h2>Federated</h2>
-          <p>Issues, reviews, and pull requests travel between instances with signed messages.</p>
+          <h2>{t("Federated")}</h2>
+          <p>{t("Issues, reviews, and pull requests travel between instances with signed messages.")}</p>
         </article>
         <article className="card feature-card">
           <span className="feature-index">03</span>
-          <h2>Independent</h2>
-          <p>Federation never grants admin control. Local policies and ownership always win.</p>
+          <h2>{t("Independent")}</h2>
+          <p>{t("Federation never grants admin control. Local policies and ownership always win.")}</p>
         </article>
         <article className="card feature-card">
           <span className="feature-index">04</span>
-          <h2>Open protocol</h2>
-          <p>NP/1 is specified independently of this implementation, with schemas and conformance vectors.</p>
+          <h2>{t("Open protocol")}</h2>
+          <p>{t("NP/1 is specified independently of this implementation, with schemas and conformance vectors.")}</p>
         </article>
       </section>
 
       <section className="card callout">
         <div>
-          <h2>Built to stay small</h2>
-          <p className="muted">
-            One Go binary, PostgreSQL, and the Git CLI. No Redis, no message broker, no external queue.
-            The delivery queue lives in the database.
-          </p>
+          <h2>{t("Built to stay small")}</h2>
+          <p className="muted">{t("One Go binary, PostgreSQL, and the Git CLI. No Redis, no message broker, no external queue. The delivery queue lives in the database.")} </p>
         </div>
-        <Link to="/explore" className="btn">
-          See what is public
-        </Link>
+        <Link to="/explore" className="btn">{t("See what is public")} </Link>
       </section>
     </div>
   )
@@ -133,15 +121,15 @@ function DashboardPage() {
   return (
     <div>
       <PageHeader
-        title={`Welcome back, ${actor?.displayName || actor?.username}`}
-        subtitle="Your repositories and collaborations across this instance."
+        title={t('Welcome back, {name}', { name: actor?.displayName || actor?.username || '' })}
+        subtitle={t("Your repositories and collaborations across this instance.")}
         actions={
           <>
             <button type="button" className="btn" onClick={() => setShowCreateOrg((v) => !v)}>
-              {showCreateOrg ? 'Close' : 'New organization'}
+              {showCreateOrg ? t("Close") : t("New organization")}
             </button>
             <button type="button" className="btn btn-primary" onClick={() => setShowCreate((v) => !v)}>
-              {showCreate ? 'Close' : 'New repository'}
+              {showCreate ? t("Close") : t("New repository")}
             </button>
           </>
         }
@@ -171,7 +159,7 @@ function DashboardPage() {
 
       {orgs.length > 0 ? (
         <section className="section">
-          <h2>Organizations</h2>
+          <h2>{t("Organizations")}</h2>
           <div className="repo-grid">
             {orgs.map(({ organization, role }) => (
               <article key={organization.id} className="card repo-card">
@@ -193,8 +181,8 @@ function DashboardPage() {
       {loading ? (
         <LoadingBlock />
       ) : repos.length === 0 ? (
-        <EmptyState title="No repositories yet">
-          <p className="muted">Create a repository to start pushing code.</p>
+        <EmptyState title={t("No repositories yet")}>
+          <p className="muted">{t("Create a repository to start pushing code.")}</p>
         </EmptyState>
       ) : (
         <div className="repo-grid">
@@ -230,12 +218,12 @@ function CreateOrgForm({ onCreated, onCancel }: { onCreated: (org: Actor) => voi
 
   return (
     <form className="card form-card" onSubmit={submit}>
-      <h2>Create an organization</h2>
-      <p className="muted">Organizations can own repositories and delegate access to local members.</p>
+      <h2>{t("Create an organization")}</h2>
+      <p className="muted">{t("Organizations can own repositories and delegate access to local members.")}</p>
       <ErrorBanner message={error} />
       <div className="form-grid">
         <label>
-          <span>Slug</span>
+          <span>{t("Slug")}</span>
           <input
             value={slug}
             onChange={(e) => setSlug(e.target.value)}
@@ -245,21 +233,19 @@ function CreateOrgForm({ onCreated, onCancel }: { onCreated: (org: Actor) => voi
           />
         </label>
         <label>
-          <span>Display name</span>
+          <span>{t("Display name")}</span>
           <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Acme Labs" />
         </label>
       </div>
       <label>
-        <span>Description</span>
+        <span>{t("Description")}</span>
         <textarea value={bio} onChange={(e) => setBio(e.target.value)} rows={2} />
       </label>
       <div className="form-actions">
         <button type="submit" className="btn btn-primary" disabled={busy}>
-          {busy ? 'Creating…' : 'Create organization'}
+          {busy ? t("Creating…") : t("Create organization")}
         </button>
-        <button type="button" className="btn" onClick={onCancel}>
-          Cancel
-        </button>
+        <button type="button" className="btn" onClick={onCancel}>{t("Cancel")} </button>
       </div>
     </form>
   )
@@ -307,29 +293,27 @@ export function CreateRepoForm({
 
   return (
     <form className="card form-card" onSubmit={submit}>
-      <h2>Create a repository</h2>
-      <p className="muted">
-        It will live at <code>{selectedOwner.domain}/{selectedOwner.username}/…</code>
+      <h2>{t("Create a repository")}</h2>
+      <p className="muted">{t("It will live at")} <code>{selectedOwner.domain}/{selectedOwner.username}/…</code>
       </p>
       <ErrorBanner message={error} />
       {orgs.length > 0 ? (
         <label>
-          <span>Owner</span>
+          <span>{t("Owner")}</span>
           <select value={ownerSlug} onChange={(e) => setOwnerSlug(e.target.value)}>
-            <option value="">{owner.displayName || owner.username} (personal)</option>
+            <option value="">{owner.displayName || owner.username} {t("(personal)")}</option>
             {orgs
               .filter((o) => o.role === 'owner' || o.role === 'admin')
               .map((o) => (
                 <option key={o.organization.id} value={o.organization.username}>
-                  {o.organization.displayName || o.organization.username} (organization)
-                </option>
+                  {o.organization.displayName || o.organization.username} {t("(organization)")} </option>
               ))}
           </select>
         </label>
       ) : null}
       <div className="form-grid">
         <label>
-          <span>Name</span>
+          <span>{t("Name")}</span>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -339,33 +323,31 @@ export function CreateRepoForm({
           />
         </label>
         <label>
-          <span>Default branch</span>
+          <span>{t("Default branch")}</span>
           <input value={defaultBranch} onChange={(e) => setDefaultBranch(e.target.value)} required />
         </label>
       </div>
       <label>
-        <span>Description</span>
+        <span>{t("Description")}</span>
         <textarea
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           rows={2}
-          placeholder="What is this repository for?"
+          placeholder={t("What is this repository for?")}
         />
       </label>
       <label>
-        <span>Visibility</span>
+        <span>{t("Visibility")}</span>
         <select value={visibility} onChange={(e) => setVisibility(e.target.value as 'public' | 'private')}>
-          <option value="public">Public — anyone can view and clone</option>
-          <option value="private">Private — only members can access</option>
+          <option value="public">{t("Public — anyone can view and clone")}</option>
+          <option value="private">{t("Private — only members can access")}</option>
         </select>
       </label>
       <div className="form-actions">
         <button type="submit" className="btn btn-primary" disabled={busy}>
-          {busy ? 'Creating…' : 'Create repository'}
+          {busy ? t("Creating…") : t("Create repository")}
         </button>
-        <button type="button" className="btn" onClick={onCancel}>
-          Cancel
-        </button>
+        <button type="button" className="btn" onClick={onCancel}>{t("Cancel")} </button>
       </div>
     </form>
   )
@@ -413,36 +395,32 @@ export function ExplorePage() {
   return (
     <div>
       <PageHeader
-        title="Explore"
+        title={t("Explore")}
         subtitle={
           activeQuery
-            ? `${repos.length} public ${repos.length === 1 ? 'repository' : 'repositories'} matching “${activeQuery}”`
-            : 'Public repositories hosted on this instance.'
+            ? t('{n} matching “{q}”', { n: repos.length, q: activeQuery })
+            : t("Public repositories hosted on this instance.")
         }
       />
       <form className="card inline-form search-bar" onSubmit={submitSearch}>
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search public repositories by name, description, or owner…"
-          aria-label="Search public repositories"
+          placeholder={t("Search public repositories by name, description, or owner…")}
+          aria-label={t("Search public repositories")}
         />
-        <button type="submit" className="btn btn-primary">
-          Search
-        </button>
+        <button type="submit" className="btn btn-primary">{t("Search")} </button>
         {activeQuery ? (
-          <button type="button" className="btn" onClick={clearSearch}>
-            Clear
-          </button>
+          <button type="button" className="btn" onClick={clearSearch}>{t("Clear")} </button>
         ) : null}
       </form>
       <ErrorBanner message={error} />
       {loading ? (
         <LoadingBlock />
       ) : repos.length === 0 ? (
-        <EmptyState title={activeQuery ? 'No matching repositories' : 'Nothing public yet'}>
+        <EmptyState title={activeQuery ? t("No matching repositories") : t("Nothing public yet")}>
           <p className="muted">
-            {activeQuery ? 'Try a different search term.' : 'Public repositories will appear here.'}
+            {activeQuery ? t("Try a different search term.") : t("Public repositories will appear here.")}
           </p>
         </EmptyState>
       ) : (
@@ -485,7 +463,7 @@ export function LoginPage() {
 
   async function submitPasskey() {
     if (!username.trim()) {
-      setError('Enter your username first.')
+      setError(t("Enter your username first."))
       return
     }
     setBusy(true)
@@ -503,15 +481,15 @@ export function LoginPage() {
   return (
     <div className="auth-page">
       <form className="card form-card auth-card" onSubmit={submit}>
-        <p className="eyebrow">Welcome back</p>
-        <h1>Sign in to {window.location.host}</h1>
+        <p className="eyebrow">{t("Welcome back")}</p>
+        <h1>{t("Sign in to")} {window.location.host}</h1>
         <ErrorBanner message={error} />
         <label>
-          <span>Username</span>
+          <span>{t("Username")}</span>
           <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required />
         </label>
         <label>
-          <span>Password</span>
+          <span>{t("Password")}</span>
           <input
             type="password"
             value={password}
@@ -521,22 +499,19 @@ export function LoginPage() {
           />
         </label>
         <label>
-          <span>Two-factor code (if enabled)</span>
-          <input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" placeholder="123456 or recovery code" />
+          <span>{t("Two-factor code (if enabled)")}</span>
+          <input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" placeholder={t("123456 or recovery code")} />
         </label>
         <button type="submit" className="btn btn-primary" disabled={busy}>
-          {busy ? 'Signing in…' : 'Sign in'}
+          {busy ? t("Signing in…") : t("Sign in")}
         </button>
         {passkeysSupported() ? (
-          <button type="button" className="btn" disabled={busy || !username.trim()} onClick={() => void submitPasskey()}>
-            Sign in with a passkey
-          </button>
+          <button type="button" className="btn" disabled={busy || !username.trim()} onClick={() => void submitPasskey()}>{t("Sign in with a passkey")} </button>
         ) : null}
         <p className="muted">
-          <Link to="/forgot-password">Forgot password?</Link>
+          <Link to="/forgot-password">{t("Forgot password?")}</Link>
         </p>
-        <p className="muted">
-          New here? <Link to="/register">Create an account</Link>
+        <p className="muted">{t("New here?")} <Link to="/register">{t("Create an account")}</Link>
         </p>
       </form>
     </div>
@@ -572,25 +547,24 @@ export function ForgotPasswordPage() {
   return (
     <div className="auth-page">
       <form className="card form-card auth-card" onSubmit={submit}>
-        <p className="eyebrow">Account recovery</p>
-        <h1>Reset your password</h1>
-        <p className="muted">Enter the email address configured on your account.</p>
+        <p className="eyebrow">{t("Account recovery")}</p>
+        <h1>{t("Reset your password")}</h1>
+        <p className="muted">{t("Enter the email address configured on your account.")}</p>
         <ErrorBanner message={error} />
         <SuccessBanner message={message || undefined} />
         {resetToken ? (
-          <p className="muted small">
-            Development reset link: <Link to={`/reset-password?token=${encodeURIComponent(resetToken)}`}>Continue to reset password</Link>
+          <p className="muted small">{t("Development reset link:")} <Link to={`/reset-password?token=${encodeURIComponent(resetToken)}`}>{t("Continue to reset password")}</Link>
           </p>
         ) : null}
         <label>
-          <span>Email</span>
+          <span>{t("Email")}</span>
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
         </label>
         <button type="submit" className="btn btn-primary" disabled={busy}>
-          {busy ? 'Sending…' : 'Send reset link'}
+          {busy ? t("Sending…") : t("Send reset link")}
         </button>
         <p className="muted">
-          <Link to="/login">Back to sign in</Link>
+          <Link to="/login">{t("Back to sign in")}</Link>
         </p>
       </form>
     </div>
@@ -609,7 +583,7 @@ export function ResetPasswordPage() {
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (password !== confirm) {
-      setError('Passwords do not match.')
+      setError(t("Passwords do not match."))
       return
     }
     setBusy(true)
@@ -627,12 +601,12 @@ export function ResetPasswordPage() {
   return (
     <div className="auth-page">
       <form className="card form-card auth-card" onSubmit={submit}>
-        <p className="eyebrow">Account recovery</p>
-        <h1>Choose a new password</h1>
+        <p className="eyebrow">{t("Account recovery")}</p>
+        <h1>{t("Choose a new password")}</h1>
         <ErrorBanner message={error} />
-        {!token ? <p className="muted">This reset link is missing a token.</p> : null}
+        {!token ? <p className="muted">{t("This reset link is missing a token.")}</p> : null}
         <label>
-          <span>New password</span>
+          <span>{t("New password")}</span>
           <input
             type="password"
             value={password}
@@ -643,7 +617,7 @@ export function ResetPasswordPage() {
           />
         </label>
         <label>
-          <span>Confirm password</span>
+          <span>{t("Confirm password")}</span>
           <input
             type="password"
             value={confirm}
@@ -654,10 +628,10 @@ export function ResetPasswordPage() {
           />
         </label>
         <button type="submit" className="btn btn-primary" disabled={busy || !token}>
-          {busy ? 'Saving…' : 'Reset password'}
+          {busy ? t("Saving…") : t("Reset password")}
         </button>
         <p className="muted">
-          <Link to="/login">Back to sign in</Link>
+          <Link to="/login">{t("Back to sign in")}</Link>
         </p>
       </form>
     </div>
@@ -681,7 +655,7 @@ export function RegisterPage() {
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (password !== confirm) {
-      setError('Passwords do not match.')
+      setError(t("Passwords do not match."))
       return
     }
     setBusy(true)
@@ -699,14 +673,13 @@ export function RegisterPage() {
   return (
     <div className="auth-page">
       <form className="card form-card auth-card" onSubmit={submit}>
-        <p className="eyebrow">Join {instance?.name || window.location.host}</p>
-        <h1>Create your account</h1>
-        <p className="muted">
-          Your identity will be <code>username@{instance?.domain || window.location.host}</code>.
+        <p className="eyebrow">{t("Join")} {instance?.name || window.location.host}</p>
+        <h1>{t("Create your account")}</h1>
+        <p className="muted">{t("Your identity will be")} <code>username@{instance?.domain || window.location.host}</code>.
         </p>
         <ErrorBanner message={error} />
         <label>
-          <span>Username</span>
+          <span>{t("Username")}</span>
           <input
             value={username}
             onChange={(e) => setUsername(e.target.value)}
@@ -717,11 +690,11 @@ export function RegisterPage() {
           />
         </label>
         <label>
-          <span>Email (optional, for password recovery)</span>
+          <span>{t("Email (optional, for password recovery)")}</span>
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
         </label>
         <label>
-          <span>Password</span>
+          <span>{t("Password")}</span>
           <input
             type="password"
             value={password}
@@ -732,7 +705,7 @@ export function RegisterPage() {
           />
         </label>
         <label>
-          <span>Confirm password</span>
+          <span>{t("Confirm password")}</span>
           <input
             type="password"
             value={confirm}
@@ -743,10 +716,9 @@ export function RegisterPage() {
           />
         </label>
         <button type="submit" className="btn btn-primary" disabled={busy}>
-          {busy ? 'Creating account…' : 'Create account'}
+          {busy ? t("Creating account…") : t("Create account")}
         </button>
-        <p className="muted">
-          Already registered? <Link to="/login">Sign in</Link>
+        <p className="muted">{t("Already registered?")} <Link to="/login">{t("Sign in")}</Link>
         </p>
       </form>
     </div>
@@ -771,7 +743,7 @@ export function UserProfilePage() {
 
   if (loading) return <LoadingBlock />
   if (error) return <ErrorBanner message={error} />
-  if (!data) return <EmptyState title="User not found" />
+  if (!data) return <EmptyState title={t("User not found")} />
 
   const { actor, repositories } = data
   return (
@@ -783,13 +755,13 @@ export function UserProfilePage() {
           <p className="actor-handle">
             {actor.display} <span className="instance-pill">{actor.domain}</span>
           </p>
-          {actor.bio ? <TextBlock text={actor.bio} /> : <p className="muted">No bio yet.</p>}
-          <p className="muted small">Joined {formatDate(actor.createdAt)}</p>
+          {actor.bio ? <TextBlock text={actor.bio} /> : <p className="muted">{t("No bio yet.")}</p>}
+          <p className="muted small">{t("Joined")} {formatDate(actor.createdAt)}</p>
         </div>
       </section>
-      <PageHeader title="Public repositories" subtitle={`${repositories.length} public ${repositories.length === 1 ? 'repository' : 'repositories'}`} />
+      <PageHeader title={t("Public repositories")} subtitle={t('{n} public repositories', { n: repositories.length })} />
       {repositories.length === 0 ? (
-        <EmptyState title="No public repositories" />
+        <EmptyState title={t("No public repositories")} />
       ) : (
         <div className="repo-grid">
           {repositories.map((repo) => (
@@ -887,8 +859,8 @@ export function SettingsPage() {
       )
       setVerifyMessage(
         data.verificationToken
-          ? `Verification link: /verify-email?token=${encodeURIComponent(data.verificationToken)}`
-          : 'Verification email sent.',
+          ? t('Verification link: {url}', { url: `/verify-email?token=${encodeURIComponent(data.verificationToken)}` })
+          : t('Verification email sent.'),
       )
     } catch (err) {
       setVerifyError(errorMessage(err))
@@ -959,7 +931,7 @@ export function SettingsPage() {
       setAccountEmail(data.email)
       setSavedEmail(data.email)
       setEmailVerified(false)
-      setEmailMessage(data.email ? 'Email updated. Re-verify to confirm it.' : 'Email cleared.')
+      setEmailMessage(data.email ? t('Email updated. Re-verify to confirm it.') : t('Email cleared.'))
     } catch (err) {
       setEmailError(errorMessage(err))
     } finally {
@@ -981,7 +953,7 @@ export function SettingsPage() {
       setCurrentPassword('')
       setNewPassword('')
       setConfirmPassword('')
-      setPasswordMessage('Password changed. Other sessions were signed out.')
+      setPasswordMessage(t("Password changed. Other sessions were signed out."))
     } catch (err) {
       setPasswordError(errorMessage(err))
     } finally {
@@ -1049,10 +1021,8 @@ export function SettingsPage() {
   if (loading) return <LoadingBlock />
   if (!actor) {
     return (
-      <EmptyState title="Sign in required">
-        <Link to="/login" className="btn btn-primary">
-          Sign in
-        </Link>
+      <EmptyState title={t("Sign in required")}>
+        <Link to="/login" className="btn btn-primary">{t("Sign in")} </Link>
       </EmptyState>
     )
   }
@@ -1065,7 +1035,7 @@ export function SettingsPage() {
     try {
       const data = await api.patch<{ actor: Actor }>('/api/v1/user', { displayName, bio, avatarUrl })
       updateActor(data.actor)
-      setProfileMessage('Profile updated.')
+      setProfileMessage(t("Profile updated."))
     } catch (err) {
       setProfileError(errorMessage(err))
     } finally {
@@ -1107,7 +1077,7 @@ export function SettingsPage() {
       await api.post('/api/v1/user/ssh-keys', { name: sshKeyName, publicKey: sshPublicKey })
       setSshKeyName('')
       setSshPublicKey('')
-      setSshMessage('SSH key added.')
+      setSshMessage(t("SSH key added."))
       await loadSSHKeys()
     } catch (err) {
       setSshError(errorMessage(err))
@@ -1133,7 +1103,7 @@ export function SettingsPage() {
     setSessionMessage(null)
     try {
       await api.delete(`/api/v1/user/sessions/${encodeURIComponent(id)}`)
-      setSessionMessage('Session revoked.')
+      setSessionMessage(t("Session revoked."))
       await loadSessions()
     } catch (err) {
       setSessionError(errorMessage(err))
@@ -1148,7 +1118,7 @@ export function SettingsPage() {
     setSessionMessage(null)
     try {
       const data = await api.post<{ revoked: number }>('/api/v1/user/sessions/revoke-others')
-      setSessionMessage(`Signed out ${data.revoked} other ${data.revoked === 1 ? 'session' : 'sessions'}.`)
+      setSessionMessage(t('Signed out {n} other sessions.', { n: data.revoked }))
       await loadSessions()
     } catch (err) {
       setSessionError(errorMessage(err))
@@ -1166,7 +1136,7 @@ export function SettingsPage() {
       const payload = await createPasskeyCredential(options, passkeyName.trim() || 'Passkey')
       await api.post('/api/v1/user/passkeys', payload)
       setPasskeyName('')
-      setPasskeyMessage('Passkey added.')
+      setPasskeyMessage(t("Passkey added."))
       await loadPasskeys()
     } catch (err) {
       setPasskeyError(errorMessage(err))
@@ -1198,20 +1168,20 @@ export function SettingsPage() {
 
   return (
     <div className="settings-layout">
-      <PageHeader title="Settings" subtitle="Manage your profile and access tokens." />
+      <PageHeader title={t("Settings")} subtitle={t("Manage your profile and access tokens.")} />
 
       <section className="card form-card">
-        <h2>Profile</h2>
+        <h2>{t("Profile")}</h2>
         <ErrorBanner message={profileError} />
         <SuccessBanner message={profileMessage} />
         <form onSubmit={saveProfile} className="form-stack">
           <div className="form-grid">
             <label>
-              <span>Display name</span>
+              <span>{t("Display name")}</span>
               <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={100} />
             </label>
             <label>
-              <span>Avatar URL</span>
+              <span>{t("Avatar URL")}</span>
               <input
                 value={avatarUrl}
                 onChange={(e) => setAvatarUrl(e.target.value)}
@@ -1221,23 +1191,22 @@ export function SettingsPage() {
             </label>
           </div>
           <label>
-            <span>Bio</span>
+            <span>{t("Bio")}</span>
             <textarea value={bio} onChange={(e) => setBio(e.target.value)} rows={3} maxLength={1000} />
           </label>
           <div className="form-actions">
             <button type="submit" className="btn btn-primary" disabled={savingProfile}>
-              {savingProfile ? 'Saving…' : 'Save profile'}
+              {savingProfile ? t("Saving…") : t("Save profile")}
             </button>
-            <span className="muted small">
-              Identity: <ActorLink uri={actor.uri} /> · {actor.isAdmin ? 'instance admin' : 'member'}
+            <span className="muted small">{t("Identity:")} <ActorLink uri={actor.uri} /> · {actor.isAdmin ? t("instance admin") : t("member")}
             </span>
           </div>
         </form>
       </section>
 
       <section className="card form-card">
-        <h2>Account security</h2>
-        <p className="muted">Your email is private and only used for password recovery.</p>
+        <h2>{t("Account security")}</h2>
+        <p className="muted">{t("Your email is private and only used for password recovery.")}</p>
         <ErrorBanner message={emailError} />
         <SuccessBanner message={emailMessage} />
         <form onSubmit={saveEmail} className="inline-form">
@@ -1246,18 +1215,17 @@ export function SettingsPage() {
             value={accountEmail}
             onChange={(e) => setAccountEmail(e.target.value)}
             placeholder="you@example.com"
-            aria-label="Account email"
+            aria-label={t("Account email")}
           />
           <button type="submit" className="btn" disabled={emailBusy || accountEmail === savedEmail}>
-            {emailBusy ? 'Saving…' : 'Save email'}
+            {emailBusy ? t("Saving…") : t("Save email")}
           </button>
         </form>
         {savedEmail ? (
-          <p className="muted small">
-            Verification: {emailVerified ? 'verified' : 'not verified'}{' '}
+          <p className="muted small">{t("Verification:")} {emailVerified ? t('verified') : t('not verified')}{' '}
             {!emailVerified ? (
               <button type="button" className="btn btn-small" disabled={verifyBusy} onClick={() => void requestEmailVerification()}>
-                {verifyBusy ? 'Sending…' : 'Send verification email'}
+                {verifyBusy ? t("Sending…") : t("Send verification email")}
               </button>
             ) : null}
           </p>
@@ -1265,13 +1233,13 @@ export function SettingsPage() {
         <ErrorBanner message={verifyError} />
         <SuccessBanner message={verifyMessage} />
         <hr className="divider" />
-        <h3>Change password</h3>
+        <h3>{t("Change password")}</h3>
         <ErrorBanner message={passwordError} />
         <SuccessBanner message={passwordMessage} />
         <form onSubmit={changePassword} className="form-stack">
           <div className="form-grid">
             <label>
-              <span>Current password</span>
+              <span>{t("Current password")}</span>
               <input
                 type="password"
                 value={currentPassword}
@@ -1281,7 +1249,7 @@ export function SettingsPage() {
               />
             </label>
             <label>
-              <span>New password</span>
+              <span>{t("New password")}</span>
               <input
                 type="password"
                 value={newPassword}
@@ -1292,7 +1260,7 @@ export function SettingsPage() {
               />
             </label>
             <label>
-              <span>Confirm new password</span>
+              <span>{t("Confirm new password")}</span>
               <input
                 type="password"
                 value={confirmPassword}
@@ -1305,22 +1273,20 @@ export function SettingsPage() {
           </div>
           <div className="form-actions">
             <button type="submit" className="btn btn-primary" disabled={passwordBusy}>
-              {passwordBusy ? 'Saving…' : 'Change password'}
+              {passwordBusy ? t("Saving…") : t("Change password")}
             </button>
           </div>
         </form>
       </section>
 
       <section className="card form-card">
-        <h2>Personal access tokens</h2>
-        <p className="muted">
-          Use a token as the password for Git over HTTPS or the REST API. Tokens are shown once.
-        </p>
+        <h2>{t("Personal access tokens")}</h2>
+        <p className="muted">{t("Use a token as the password for Git over HTTPS or the REST API. Tokens are shown once.")} </p>
         <ErrorBanner message={tokenError} />
         {newToken ? (
           <div className="banner banner-success token-reveal">
             <div>
-              <strong>New token</strong>
+              <strong>{t("New token")}</strong>
               <code>{newToken}</code>
             </div>
             <CopyButton value={newToken} />
@@ -1330,7 +1296,7 @@ export function SettingsPage() {
           <input
             value={tokenName}
             onChange={(e) => setTokenName(e.target.value)}
-            placeholder="Token name (e.g. laptop)"
+            placeholder={t("Token name (e.g. laptop)")}
             maxLength={100}
             required
           />
@@ -1348,27 +1314,27 @@ export function SettingsPage() {
             max={3650}
             value={tokenExpiryDays}
             onChange={(e) => setTokenExpiryDays(e.target.value)}
-            placeholder="Expiry days (0 = never)"
-            aria-label="Expiry days"
+            placeholder={t("Expiry days (0 = never)")}
+            aria-label={t("Expiry days")}
             style={{ width: '160px' }}
           />
           <button type="submit" className="btn btn-primary" disabled={tokenBusy || (!tokenScopeApi && !tokenScopeGit)}>
-            {tokenBusy ? 'Creating…' : 'Create token'}
+            {tokenBusy ? t("Creating…") : t("Create token")}
           </button>
         </form>
         {tokens.length === 0 ? (
-          <p className="muted">No tokens yet.</p>
+          <p className="muted">{t("No tokens yet.")}</p>
         ) : (
           <div className="table-wrap">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Name</th>
-                  <th>Prefix</th>
-                  <th>Scopes</th>
-                  <th>Created</th>
-                  <th>Expires</th>
-                  <th>Last used</th>
+                  <th>{t("Name")}</th>
+                  <th>{t("Prefix")}</th>
+                  <th>{t("Scopes")}</th>
+                  <th>{t("Created")}</th>
+                  <th>{t("Expires")}</th>
+                  <th>{t("Last used")}</th>
                   <th />
                 </tr>
               </thead>
@@ -1385,11 +1351,9 @@ export function SettingsPage() {
                     <td>{token.lastUsedAt ? timeAgo(token.lastUsedAt) : 'never'}</td>
                     <td>
                       {token.revokedAt ? (
-                        <span className="muted">revoked</span>
+                        <span className="muted">{t("revoked")}</span>
                       ) : (
-                        <button type="button" className="btn btn-small btn-danger" onClick={() => revokeToken(token.id)}>
-                          Revoke
-                        </button>
+                        <button type="button" className="btn btn-small btn-danger" onClick={() => revokeToken(token.id)}>{t("Revoke")} </button>
                       )}
                     </td>
                   </tr>
@@ -1401,20 +1365,19 @@ export function SettingsPage() {
       </section>
 
       <section className="card form-card">
-        <h2>SSH keys</h2>
-        <p className="muted">
-          Add an OpenSSH public key to clone and push over SSH using <code>ssh://git@host:port/owner/repo.git</code>.
+        <h2>{t("SSH keys")}</h2>
+        <p className="muted">{t("Add an OpenSSH public key to clone and push over SSH using")} <code>ssh://git@host:port/owner/repo.git</code>.
         </p>
         <ErrorBanner message={sshError} />
         <SuccessBanner message={sshMessage} />
         <form className="form-stack" onSubmit={addSSHKey}>
           <div className="form-grid">
             <label>
-              <span>Key name</span>
+              <span>{t("Key name")}</span>
               <input value={sshKeyName} onChange={(e) => setSshKeyName(e.target.value)} placeholder="laptop" maxLength={100} required />
             </label>
             <label>
-              <span>Public key</span>
+              <span>{t("Public key")}</span>
               <textarea
                 value={sshPublicKey}
                 onChange={(e) => setSshPublicKey(e.target.value)}
@@ -1426,22 +1389,22 @@ export function SettingsPage() {
           </div>
           <div className="form-actions">
             <button type="submit" className="btn btn-primary" disabled={sshBusy}>
-              {sshBusy ? 'Adding…' : 'Add SSH key'}
+              {sshBusy ? t("Adding…") : t("Add SSH key")}
             </button>
           </div>
         </form>
         {sshKeys.length === 0 ? (
-          <p className="muted">No SSH keys yet.</p>
+          <p className="muted">{t("No SSH keys yet.")}</p>
         ) : (
           <div className="table-wrap">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Name</th>
-                  <th>Type</th>
-                  <th>Fingerprint</th>
-                  <th>Added</th>
-                  <th>Last used</th>
+                  <th>{t("Name")}</th>
+                  <th>{t("Type")}</th>
+                  <th>{t("Fingerprint")}</th>
+                  <th>{t("Added")}</th>
+                  <th>{t("Last used")}</th>
                   <th />
                 </tr>
               </thead>
@@ -1454,9 +1417,7 @@ export function SettingsPage() {
                     <td>{formatDate(key.createdAt)}</td>
                     <td>{key.lastUsedAt ? timeAgo(key.lastUsedAt) : 'never'}</td>
                     <td>
-                      <button type="button" className="btn btn-small btn-danger" onClick={() => deleteSSHKey(key.id)}>
-                        Remove
-                      </button>
+                      <button type="button" className="btn btn-small btn-danger" onClick={() => deleteSSHKey(key.id)}>{t("Remove")} </button>
                     </td>
                   </tr>
                 ))}
@@ -1467,22 +1428,22 @@ export function SettingsPage() {
       </section>
 
       <section className="card form-card">
-        <h2>Active sessions</h2>
-        <p className="muted">Browser sessions signed in to your account. Revoking a session signs that browser out.</p>
+        <h2>{t("Active sessions")}</h2>
+        <p className="muted">{t("Browser sessions signed in to your account. Revoking a session signs that browser out.")}</p>
         <ErrorBanner message={sessionError} />
         <SuccessBanner message={sessionMessage} />
         {sessions.length === 0 ? (
-          <p className="muted">No active browser sessions.</p>
+          <p className="muted">{t("No active browser sessions.")}</p>
         ) : (
           <div className="table-wrap">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Device</th>
-                  <th>IP</th>
-                  <th>Created</th>
-                  <th>Last seen</th>
-                  <th>Expires</th>
+                  <th>{t("Device")}</th>
+                  <th>{t("IP")}</th>
+                  <th>{t("Created")}</th>
+                  <th>{t("Last seen")}</th>
+                  <th>{t("Expires")}</th>
                   <th />
                 </tr>
               </thead>
@@ -1490,7 +1451,7 @@ export function SettingsPage() {
                 {sessions.map((session) => (
                   <tr key={session.id}>
                     <td className="mono-wrap">
-                      {session.userAgent || 'Unknown client'} {session.current ? <span className="badge">current</span> : null}
+                      {session.userAgent || t('Unknown client')} {session.current ? <span className="badge">{t("current")}</span> : null}
                     </td>
                     <td>{session.ipAddress || '—'}</td>
                     <td>{formatDate(session.createdAt)}</td>
@@ -1503,9 +1464,7 @@ export function SettingsPage() {
                           className="btn btn-small btn-danger"
                           disabled={sessionBusy}
                           onClick={() => void revokeSession(session.id)}
-                        >
-                          Revoke
-                        </button>
+                        >{t("Revoke")} </button>
                       ) : null}
                     </td>
                   </tr>
@@ -1515,60 +1474,53 @@ export function SettingsPage() {
           </div>
         )}
         <div className="form-actions">
-          <button type="button" className="btn" disabled={sessionBusy || sessions.length <= 1} onClick={() => void revokeOtherSessions()}>
-            Sign out other sessions
-          </button>
+          <button type="button" className="btn" disabled={sessionBusy || sessions.length <= 1} onClick={() => void revokeOtherSessions()}>{t("Sign out other sessions")} </button>
         </div>
       </section>
 
       <section className="card form-card">
-        <h2>Two-factor authentication (TOTP)</h2>
-        <p className="muted">Use an authenticator app such as 1Password, Aegis, or Google Authenticator.</p>
+        <h2>{t("Two-factor authentication (TOTP)")}</h2>
+        <p className="muted">{t("Use an authenticator app such as 1Password, Aegis, or Google Authenticator.")}</p>
         <ErrorBanner message={totpError} />
         <SuccessBanner message={totpMessage} />
         {totpEnabled ? (
           <form className="form-stack" onSubmit={disableTOTP}>
-            <p className="muted">TOTP is enabled. Enter a current code or recovery code to disable it.</p>
+            <p className="muted">{t("TOTP is enabled. Enter a current code or recovery code to disable it.")}</p>
             <div className="inline-form">
               <input value={totpCode} onChange={(e) => setTotpCode(e.target.value)} placeholder="123456" required />
-              <button type="submit" className="btn btn-danger" disabled={totpBusy}>Disable TOTP</button>
+              <button type="submit" className="btn btn-danger" disabled={totpBusy}>{t("Disable TOTP")}</button>
             </div>
           </form>
         ) : totpSetup ? (
           <form className="form-stack" onSubmit={enableTOTP}>
-            <p className="muted">Add this secret to your authenticator app, then enter the 6-digit code to enable TOTP.</p>
+            <p className="muted">{t("Add this secret to your authenticator app, then enter the 6-digit code to enable TOTP.")}</p>
             <div>
-              <code>{totpSetup.secret}</code> <CopyButton value={totpSetup.secret} label="Copy secret" />
+              <code>{totpSetup.secret}</code> <CopyButton value={totpSetup.secret} label={t("Copy secret")} />
             </div>
             <p className="small mono-wrap">{totpSetup.otpauthUri}</p>
             <div className="inline-form">
               <input value={totpCode} onChange={(e) => setTotpCode(e.target.value)} placeholder="123456" required />
-              <button type="submit" className="btn btn-primary" disabled={totpBusy}>Enable TOTP</button>
-              <button type="button" className="btn" onClick={() => setTotpSetup(null)}>Cancel</button>
+              <button type="submit" className="btn btn-primary" disabled={totpBusy}>{t("Enable TOTP")}</button>
+              <button type="button" className="btn" onClick={() => setTotpSetup(null)}>{t("Cancel")}</button>
             </div>
           </form>
         ) : (
-          <button type="button" className="btn btn-primary" disabled={totpBusy} onClick={() => void startTOTPSetup()}>
-            Set up TOTP
-          </button>
+          <button type="button" className="btn btn-primary" disabled={totpBusy} onClick={() => void startTOTPSetup()}>{t("Set up TOTP")} </button>
         )}
         {recoveryCodes.length > 0 ? (
           <div className="banner banner-success token-reveal">
             <div>
-              <strong>Recovery codes (shown once)</strong>
+              <strong>{t("Recovery codes (shown once)")}</strong>
               <code>{recoveryCodes.join(' ')}</code>
             </div>
-            <CopyButton value={recoveryCodes.join(' ')} label="Copy codes" />
+            <CopyButton value={recoveryCodes.join(' ')} label={t("Copy codes")} />
           </div>
         ) : null}
       </section>
 
       <section className="card form-card">
-        <h2>Passkeys</h2>
-        <p className="muted">
-          Register a platform or security-key passkey to sign in without a password. Passkeys are bound to this
-          instance domain and stored as public keys only.
-        </p>
+        <h2>{t("Passkeys")}</h2>
+        <p className="muted">{t("Register a platform or security-key passkey to sign in without a password. Passkeys are bound to this instance domain and stored as public keys only.")} </p>
         <ErrorBanner message={passkeyError} />
         <SuccessBanner message={passkeyMessage} />
         {passkeysSupported() ? (
@@ -1582,27 +1534,27 @@ export function SettingsPage() {
             <input
               value={passkeyName}
               onChange={(e) => setPasskeyName(e.target.value)}
-              placeholder="Passkey name (e.g. laptop)"
+              placeholder={t("Passkey name (e.g. laptop)")}
               maxLength={100}
-              aria-label="Passkey name"
+              aria-label={t("Passkey name")}
             />
             <button type="submit" className="btn btn-primary" disabled={passkeyBusy}>
-              {passkeyBusy ? 'Waiting for authenticator…' : 'Add passkey'}
+              {passkeyBusy ? t("Waiting for authenticator…") : t("Add passkey")}
             </button>
           </form>
         ) : (
-          <p className="muted">This browser does not expose WebAuthn passkeys.</p>
+          <p className="muted">{t("This browser does not expose WebAuthn passkeys.")}</p>
         )}
         {passkeys.length === 0 ? (
-          <p className="muted">No passkeys registered.</p>
+          <p className="muted">{t("No passkeys registered.")}</p>
         ) : (
           <div className="table-wrap">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Name</th>
-                  <th>Added</th>
-                  <th>Last used</th>
+                  <th>{t("Name")}</th>
+                  <th>{t("Added")}</th>
+                  <th>{t("Last used")}</th>
                   <th />
                 </tr>
               </thead>
@@ -1613,9 +1565,7 @@ export function SettingsPage() {
                     <td>{formatDate(passkey.createdAt)}</td>
                     <td>{passkey.lastUsedAt ? timeAgo(passkey.lastUsedAt) : 'never'}</td>
                     <td>
-                      <button type="button" className="btn btn-small btn-danger" onClick={() => void deletePasskey(passkey.id)}>
-                        Remove
-                      </button>
+                      <button type="button" className="btn btn-small btn-danger" onClick={() => void deletePasskey(passkey.id)}>{t("Remove")} </button>
                     </td>
                   </tr>
                 ))}
@@ -1662,10 +1612,8 @@ export function NotificationsPage() {
   if (loading) return <LoadingBlock />
   if (!actor) {
     return (
-      <EmptyState title="Sign in required">
-        <Link to="/login" className="btn btn-primary">
-          Sign in
-        </Link>
+      <EmptyState title={t("Sign in required")}>
+        <Link to="/login" className="btn btn-primary">{t("Sign in")} </Link>
       </EmptyState>
     )
   }
@@ -1683,31 +1631,31 @@ export function NotificationsPage() {
   function actionLabel(type: string): string {
     switch (type) {
       case 'issue.create':
-        return 'opened an issue'
+        return t('opened an issue')
       case 'issue.comment':
-        return 'commented on'
+        return t('commented on')
       case 'issue.update':
-        return 'updated'
+        return t('updated')
       case 'issue.close':
-        return 'closed'
+        return t('closed')
       case 'issue.reopen':
-        return 'reopened'
+        return t('reopened')
       case 'pull_request.create':
-        return 'opened a pull request'
+        return t('opened a pull request')
       case 'pull_request.update':
         return 'updated'
       case 'pull_request.review':
-        return 'reviewed'
+        return t('reviewed')
       case 'pull_request.comment':
         return 'commented on'
       case 'pull_request.merge':
-        return 'merged'
+        return t('merged')
       case 'pull_request.close':
         return 'closed'
       case 'pull_request.ready':
-        return 'marked ready'
+        return t('marked ready')
       case 'mention':
-        return 'mentioned you in'
+        return t('mentioned you in')
       default:
         return type.replace(/_/g, ' ')
     }
@@ -1762,28 +1710,24 @@ export function NotificationsPage() {
   return (
     <div>
       <PageHeader
-        title="Notifications"
-        subtitle={`${unreadCount} unread ${unreadCount === 1 ? 'notification' : 'notifications'}`}
+        title={t("Notifications")}
+        subtitle={t('{n} unread notifications', { n: unreadCount })}
         actions={
           <div className="button-row">
-            <div className="segmented" role="group" aria-label="Notification filter">
+            <div className="segmented" role="group" aria-label={t("Notification filter")}>
               <button
                 type="button"
                 className={filter === 'all' ? 'btn btn-small btn-primary' : 'btn btn-small'}
                 onClick={() => setFilter('all')}
-              >
-                All
-              </button>
+              >{t("All")} </button>
               <button
                 type="button"
                 className={filter === 'unread' ? 'btn btn-small btn-primary' : 'btn btn-small'}
                 onClick={() => setFilter('unread')}
-              >
-                Unread
-              </button>
+              >{t("Unread")} </button>
             </div>
             <button type="button" className="btn btn-small" disabled={busy || unreadCount === 0} onClick={() => void markAllRead()}>
-              {busy ? 'Working…' : 'Mark all read'}
+              {busy ? t("Working…") : t("Mark all read")}
             </button>
           </div>
         }
@@ -1792,8 +1736,8 @@ export function NotificationsPage() {
       {loadingNotifications ? (
         <LoadingBlock />
       ) : items.length === 0 ? (
-        <EmptyState title={filter === 'unread' ? 'You are all caught up' : 'No notifications yet'}>
-          <p className="muted">Activity on your repositories and mentions will appear here.</p>
+        <EmptyState title={filter === 'unread' ? t("You are all caught up") : t("No notifications yet")}>
+          <p className="muted">{t("Activity on your repositories and mentions will appear here.")}</p>
         </EmptyState>
       ) : (
         <div className="notification-list">
@@ -1822,20 +1766,16 @@ export function NotificationsPage() {
                   >
                     {item.title}
                   </Link>
-                  {!item.read ? <span className="unread-dot" aria-label="Unread" /> : null}
+                  {!item.read ? <span className="unread-dot" aria-label={t("Unread")} /> : null}
                 </div>
                 {item.body ? <p className="notification-body">{item.body}</p> : null}
                 <span className="muted small">{timeAgo(item.createdAt)}</span>
               </div>
               <div className="notification-actions">
                 {!item.read ? (
-                  <button type="button" className="btn btn-small" onClick={(event) => void markRead(event, item)}>
-                    Mark read
-                  </button>
+                  <button type="button" className="btn btn-small" onClick={(event) => void markRead(event, item)}>{t("Mark read")} </button>
                 ) : null}
-                <button type="button" className="btn btn-small btn-danger" onClick={(event) => void removeNotification(event, item)}>
-                  Delete
-                </button>
+                <button type="button" className="btn btn-small btn-danger" onClick={(event) => void removeNotification(event, item)}>{t("Delete")} </button>
               </div>
             </article>
           ))}
@@ -1921,21 +1861,19 @@ export function SearchPage() {
   return (
     <div>
       <PageHeader
-        title="Search"
-        subtitle="Search public and accessible repositories, issues, pull requests, and local users."
+        title={t("Search")}
+        subtitle={t("Search public and accessible repositories, issues, pull requests, and local users.")}
       />
       <form className="card inline-form search-bar" onSubmit={submitSearch}>
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Search repositories, issues, pull requests, or users…"
-          aria-label="Search query"
+          placeholder={t("Search repositories, issues, pull requests, or users…")}
+          aria-label={t("Search query")}
         />
-        <button type="submit" className="btn btn-primary">
-          Search
-        </button>
+        <button type="submit" className="btn btn-primary">{t("Search")} </button>
       </form>
-      <div className="button-row search-tabs" role="group" aria-label="Search scope">
+      <div className="button-row search-tabs" role="group" aria-label={t("Search scope")}>
         {(['all', 'repositories', 'issues', 'users', 'code'] as const).map((item) => (
           <button
             key={item}
@@ -1943,26 +1881,26 @@ export function SearchPage() {
             className={type === item ? 'btn btn-small btn-primary' : 'btn btn-small'}
             onClick={() => changeType(item)}
           >
-            {item === 'issues' ? 'Issues & PRs' : item === 'users' ? 'Users' : item === 'code' ? 'Code' : item[0].toUpperCase() + item.slice(1)}
+            {item === 'issues' ? t("Issues & PRs") : item === 'users' ? t("Users") : item === 'code' ? t("Code") : t(item[0].toUpperCase() + item.slice(1))}
           </button>
         ))}
       </div>
       <ErrorBanner message={error} />
       {!q ? (
-        <EmptyState title="Start searching">
-          <p className="muted">Enter a keyword to search across Nexora.</p>
+        <EmptyState title={t("Start searching")}>
+          <p className="muted">{t("Enter a keyword to search across Nexora.")}</p>
         </EmptyState>
       ) : loading ? (
         <LoadingBlock />
       ) : !hasResults ? (
-        <EmptyState title="No results">
-          <p className="muted">Nothing matched “{q}”.</p>
+        <EmptyState title={t("No results")}>
+          <p className="muted">{t("Nothing matched “")}{q}{t("”.")}</p>
         </EmptyState>
       ) : (
         <div className="search-results">
           {codeResults.length > 0 ? (
             <section className="section">
-              <h2>Code · {codeResults.length}</h2>
+              <h2>{t("Code ·")} {codeResults.length}</h2>
               <div className="card search-list">
                 {codeResults.map((item) => (
                   <Link
@@ -1983,7 +1921,7 @@ export function SearchPage() {
           ) : null}
           {repositoryResults.length > 0 ? (
             <section className="section">
-              <h2>Repositories · {repositoryResults.length}</h2>
+              <h2>{t("Repositories ·")} {repositoryResults.length}</h2>
               <div className="repo-grid">
                 {repositoryResults.map((repo) => (
                   <RepoCard key={repo.id} repo={repo} />
@@ -1993,7 +1931,7 @@ export function SearchPage() {
           ) : null}
           {issueResults.length > 0 ? (
             <section className="section">
-              <h2>Issues & pull requests · {issueResults.length}</h2>
+              <h2>{t("Issues & pull requests ·")} {issueResults.length}</h2>
               <div className="card search-list">
                 {issueResults.map((item) => (
                   <Link
@@ -2002,8 +1940,8 @@ export function SearchPage() {
                     className="search-result-row"
                   >
                     <div>
-                      <span className="badge">{item.kind === 'pull_request' ? 'PR' : 'Issue'}</span>{' '}
-                      <span className={`badge badge-state-${item.state}`}>{item.state}</span>
+                      <span className="badge">{item.kind === 'pull_request' ? 'PR' : t("Issue")}</span>{' '}
+                      <span className={`badge badge-state-${item.state}`}>{t(item.state)}</span>
                       <strong>{item.title}</strong>
                       <span className="muted"> #{item.number}</span>
                     </div>
@@ -2018,7 +1956,7 @@ export function SearchPage() {
           ) : null}
           {userResults.length > 0 ? (
             <section className="section">
-              <h2>Users · {userResults.length}</h2>
+              <h2>{t("Users ·")} {userResults.length}</h2>
               <div className="card search-list">
                 {userResults.map((user) => (
                   <Link key={user.id} to={`/users/${user.username}`} className="search-result-row user-result">
@@ -2048,7 +1986,7 @@ export function VerifyEmailPage() {
   useEffect(() => {
     if (!token) {
       setState('error')
-      setError('Verification token is missing.')
+      setError(t("Verification token is missing."))
       return
     }
     api
@@ -2063,13 +2001,13 @@ export function VerifyEmailPage() {
   return (
     <div className="auth-page">
       <div className="card form-card auth-card">
-        <p className="eyebrow">Email verification</p>
-        <h1>{state === 'done' ? 'Email verified' : state === 'error' ? 'Verification failed' : 'Verifying…'}</h1>
+        <p className="eyebrow">{t("Email verification")}</p>
+        <h1>{state === 'done' ? t("Email verified") : state === 'error' ? t("Verification failed") : t("Verifying…")}</h1>
         <ErrorBanner message={error} />
         {state === 'done' ? (
-          <p className="muted">Your email address has been verified.</p>
+          <p className="muted">{t("Your email address has been verified.")}</p>
         ) : null}
-        <Link to="/settings" className="btn btn-primary">Go to settings</Link>
+        <Link to="/settings" className="btn btn-primary">{t("Go to settings")}</Link>
       </div>
     </div>
   )
@@ -2077,11 +2015,9 @@ export function VerifyEmailPage() {
 
 export function NotFoundPage() {
   return (
-    <EmptyState title="404 — Not found">
-      <p className="muted">That page does not exist.</p>
-      <Link to="/" className="btn">
-        Back home
-      </Link>
+    <EmptyState title={t("404 — Not found")}>
+      <p className="muted">{t("That page does not exist.")}</p>
+      <Link to="/" className="btn">{t("Back home")} </Link>
     </EmptyState>
   )
 }

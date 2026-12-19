@@ -196,6 +196,49 @@ func Register(ctx context.Context, relayURL, origin, name, registrationToken str
 	return result, nil
 }
 
+// RotateToken asks the relay to rotate the instance token. The old token is
+// invalid immediately after a successful call.
+func RotateToken(ctx context.Context, relayURL, currentToken string) (string, error) {
+	relayURL = strings.TrimRight(strings.TrimSpace(relayURL), "/")
+	if relayURL == "" {
+		return "", errors.New("relay_url is not configured")
+	}
+	if strings.TrimSpace(currentToken) == "" {
+		return "", errors.New("relay token is empty")
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, relayURL+"/relay/v1/instances/rotate-token", strings.NewReader("{}"))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(currentToken))
+	req.Header.Set("User-Agent", "nexora-relay-client/0.1.0")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("rotate relay token: %w", err)
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	if err != nil {
+		return "", err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", parseRelayError(resp.StatusCode, data)
+	}
+	var result struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(data, &result); err != nil {
+		return "", fmt.Errorf("decode relay token rotation: %w", err)
+	}
+	if strings.TrimSpace(result.Token) == "" {
+		return "", errors.New("relay token rotation returned no token")
+	}
+	return result.Token, nil
+}
+
 // WriteTokenFile atomically writes the relay token with 0600 permissions.
 func WriteTokenFile(path, token string) error {
 	if strings.TrimSpace(path) == "" {

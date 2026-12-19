@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, errorMessage } from './api'
@@ -67,7 +68,7 @@ export function WikiPage() {
     event.preventDefault()
     const targetSlug = (editSlug || slug).trim().toLowerCase()
     if (!targetSlug) {
-      setError('Slug is required.')
+      setError(t("Slug is required."))
       return
     }
     setBusy(true)
@@ -76,7 +77,7 @@ export function WikiPage() {
     try {
       await api.put(`${base}/${encodeURIComponent(targetSlug)}`, { title, body })
       setEditing(false)
-      setMessage('Wiki page saved.')
+      setMessage(t("Wiki page saved."))
       if (!slug) navigate(`/${repo.owner.username}/${repo.name}/wiki/${targetSlug}`)
       else await load()
     } catch (err) {
@@ -87,7 +88,7 @@ export function WikiPage() {
   }
 
   async function deletePage() {
-    if (!page || !window.confirm(`Delete wiki page "${page.title}"?`)) return
+    if (!page || !window.confirm(t('Delete wiki page "{title}"?', { title: page.title }))) return
     setBusy(true)
     setError(null)
     try {
@@ -103,12 +104,12 @@ export function WikiPage() {
   return (
     <div>
       <PageHeader
-        title={page ? page.title : 'Wiki'}
-        subtitle="Repository documentation pages"
+        title={page ? page.title : t("Wiki")}
+        subtitle={t("Repository documentation pages")}
       />
       {page ? (
         <p className="muted small">
-          <ActorLink uri={page.author} /> · updated {timeAgo(page.updatedAt)}
+          <ActorLink uri={page.author} /> {t("· updated")} {timeAgo(page.updatedAt)}
         </p>
       ) : null}
       <ErrorBanner message={error} />
@@ -116,24 +117,20 @@ export function WikiPage() {
       <div className="button-row">
         {canWrite && !editing ? (
           <button type="button" className="btn btn-primary" onClick={() => setEditing(true)}>
-            {page ? 'Edit page' : 'New page'}
+            {page ? t("Edit page") : t("New page")}
           </button>
         ) : null}
         {page && canWrite && !editing ? (
-          <button type="button" className="btn btn-danger" onClick={() => void deletePage()} disabled={busy}>
-            Delete
-          </button>
+          <button type="button" className="btn btn-danger" onClick={() => void deletePage()} disabled={busy}>{t("Delete")} </button>
         ) : null}
-        <Link to={`/${repo.owner.username}/${repo.name}/wiki`} className="btn">
-          All pages
-        </Link>
+        <Link to={`/${repo.owner.username}/${repo.name}/wiki`} className="btn">{t("All pages")} </Link>
       </div>
 
       {editing && canWrite ? (
         <form className="card form-card" onSubmit={savePage}>
-          <h2>{page ? 'Edit wiki page' : 'New wiki page'}</h2>
+          <h2>{page ? t("Edit wiki page") : t("New wiki page")}</h2>
           <label>
-            <span>Slug</span>
+            <span>{t("Slug")}</span>
             <input
               value={editSlug}
               onChange={(e) => setEditSlug(e.target.value)}
@@ -143,20 +140,18 @@ export function WikiPage() {
             />
           </label>
           <label>
-            <span>Title</span>
+            <span>{t("Title")}</span>
             <input value={title} onChange={(e) => setTitle(e.target.value)} required />
           </label>
           <label>
-            <span>Content</span>
+            <span>{t("Content")}</span>
             <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={14} />
           </label>
           <div className="form-actions">
             <button type="submit" className="btn btn-primary" disabled={busy}>
-              {busy ? 'Saving…' : 'Save page'}
+              {busy ? t("Saving…") : t("Save page")}
             </button>
-            <button type="button" className="btn" onClick={() => setEditing(false)}>
-              Cancel
-            </button>
+            <button type="button" className="btn" onClick={() => setEditing(false)}>{t("Cancel")} </button>
           </div>
         </form>
       ) : null}
@@ -165,20 +160,20 @@ export function WikiPage() {
         <LoadingBlock />
       ) : page ? (
         <section className="card">
-          {page.body ? <TextBlock text={page.body} /> : <p className="muted">This page has no content yet.</p>}
+          {page.body ? <TextBlock text={page.body} /> : <p className="muted">{t("This page has no content yet.")}</p>}
         </section>
       ) : slug ? (
-        <EmptyState title="Wiki page not found" />
+        <EmptyState title={t("Wiki page not found")} />
       ) : pages.length === 0 ? (
-        <EmptyState title="No wiki pages yet">
-          <p className="muted">Create the first page to document this repository.</p>
+        <EmptyState title={t("No wiki pages yet")}>
+          <p className="muted">{t("Create the first page to document this repository.")}</p>
         </EmptyState>
       ) : (
         <div className="card search-list">
           {pages.map((item) => (
             <Link key={item.id} to={`/${repo.owner.username}/${repo.name}/wiki/${item.slug}`} className="search-result-row">
               <strong>{item.title}</strong> <span className="muted small">/{item.slug}</span>
-              <div className="muted small">updated {timeAgo(item.updatedAt)}</div>
+              <div className="muted small">{t("updated")} {timeAgo(item.updatedAt)}</div>
             </Link>
           ))}
         </div>

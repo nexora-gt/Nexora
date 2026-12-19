@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api, errorMessage } from './api'
@@ -63,7 +64,7 @@ export function SnippetsPage() {
       setVisibility('public')
       setEditingId(null)
       setShowForm(false)
-      setMessage(editingId ? 'Snippet updated.' : 'Snippet created.')
+      setMessage(editingId ? t('Snippet updated.') : t('Snippet created.'))
       await load()
     } catch (err) {
       setError(errorMessage(err))
@@ -73,7 +74,7 @@ export function SnippetsPage() {
   }
 
   async function deleteSnippet(id: string) {
-    if (!window.confirm('Delete this snippet?')) return
+    if (!window.confirm(t("Delete this snippet?"))) return
     setError(null)
     try {
       await api.delete(`/api/v1/snippets/${encodeURIComponent(id)}`)
@@ -86,8 +87,8 @@ export function SnippetsPage() {
   return (
     <div>
       <PageHeader
-        title="Snippets"
-        subtitle="Share small code snippets hosted on this instance."
+        title={t("Snippets")}
+        subtitle={t("Share small code snippets hosted on this instance.")}
         actions={
           actor ? (
             <button
@@ -104,12 +105,10 @@ export function SnippetsPage() {
                 setShowForm((v) => !v)
               }}
             >
-              {showForm ? 'Close' : 'New snippet'}
+              {showForm ? t("Close") : t("New snippet")}
             </button>
           ) : (
-            <Link to="/login" className="btn">
-              Sign in to create
-            </Link>
+            <Link to="/login" className="btn">{t("Sign in to create")} </Link>
           )
         }
       />
@@ -117,31 +116,31 @@ export function SnippetsPage() {
       <SuccessBanner message={message} />
       {showForm && actor ? (
         <form className="card form-card" onSubmit={createSnippet}>
-          <h2>{editingId ? 'Edit snippet' : 'Create a snippet'}</h2>
+          <h2>{editingId ? t("Edit snippet") : t("Create a snippet")}</h2>
           <div className="form-grid">
             <label>
-              <span>Title</span>
+              <span>{t("Title")}</span>
               <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={150} required />
             </label>
             <label>
-              <span>Filename</span>
+              <span>{t("Filename")}</span>
               <input value={filename} onChange={(e) => setFilename(e.target.value)} placeholder="main.go" />
             </label>
           </div>
           <label>
-            <span>Content</span>
+            <span>{t("Content")}</span>
             <textarea value={content} onChange={(e) => setContent(e.target.value)} rows={10} required />
           </label>
           <label>
-            <span>Visibility</span>
+            <span>{t("Visibility")}</span>
             <select value={visibility} onChange={(e) => setVisibility(e.target.value as 'public' | 'private')}>
-              <option value="public">Public</option>
-              <option value="private">Private</option>
+              <option value="public">{t("Public")}</option>
+              <option value="private">{t("Private")}</option>
             </select>
           </label>
           <div className="form-actions">
             <button type="submit" className="btn btn-primary" disabled={busy}>
-              {busy ? 'Saving…' : editingId ? 'Save changes' : 'Create snippet'}
+              {busy ? t("Saving…") : editingId ? t("Save changes") : t("Create snippet")}
             </button>
             {editingId ? (
               <button
@@ -155,9 +154,7 @@ export function SnippetsPage() {
                   setContent('')
                   setVisibility('public')
                 }}
-              >
-                Cancel
-              </button>
+              >{t("Cancel")} </button>
             ) : null}
           </div>
         </form>
@@ -165,8 +162,8 @@ export function SnippetsPage() {
       {loading ? (
         <LoadingBlock />
       ) : snippets.length === 0 ? (
-        <EmptyState title="No snippets yet">
-          <p className="muted">Create a snippet to share code with others.</p>
+        <EmptyState title={t("No snippets yet")}>
+          <p className="muted">{t("Create a snippet to share code with others.")}</p>
         </EmptyState>
       ) : (
         <div className="release-list">
@@ -179,7 +176,7 @@ export function SnippetsPage() {
                     <h2>{snippet.title}</h2>
                     <p className="muted small">
                       <ActorLink uri={snippet.author} /> · {timeAgo(snippet.createdAt)} ·{' '}
-                      {snippet.visibility === 'private' ? 'private' : 'public'}
+                      {snippet.visibility === 'private' ? t("private") : t("public")}
                       {snippet.filename ? (
                         <>
                           {' '}
@@ -189,7 +186,7 @@ export function SnippetsPage() {
                     </p>
                   </div>
                   <div className="button-row">
-                    <CopyButton value={snippet.content} label="Copy code" />
+                    <CopyButton value={snippet.content} label={t("Copy code")} />
                     {canDelete ? (
                       <>
                         <button
@@ -204,12 +201,8 @@ export function SnippetsPage() {
                             setShowForm(true)
                             window.scrollTo({ top: 0, behavior: 'smooth' })
                           }}
-                        >
-                          Edit
-                        </button>
-                        <button type="button" className="btn btn-small btn-danger" onClick={() => void deleteSnippet(snippet.id)}>
-                          Delete
-                        </button>
+                        >{t("Edit")} </button>
+                        <button type="button" className="btn btn-small btn-danger" onClick={() => void deleteSnippet(snippet.id)}>{t("Delete")} </button>
                       </>
                     ) : null}
                   </div>

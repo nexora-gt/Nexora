@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, NavLink, Outlet, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import { api, errorMessage } from './api'
@@ -172,7 +173,7 @@ export function RepoLayout() {
   if (loading) return <LoadingBlock />
   if (error || !repo) {
     return (
-      <EmptyState title="Repository not found">
+      <EmptyState title={t("Repository not found")}>
         <p className="muted">{error || 'It may be private, or it may not exist.'}</p>
       </EmptyState>
     )
@@ -202,26 +203,26 @@ export function RepoLayout() {
               {repo.name}
             </Link>
             <VisibilityBadge visibility={repo.visibility} />
-            {repo.archived ? <span className="badge badge-state-closed">archived</span> : null}
+            {repo.archived ? <span className="badge badge-state-closed">{t("archived")}</span> : null}
           </div>
           <div className="repo-header-actions">
             {actor ? (
               <button type="button" className={star.starred ? 'btn btn-small btn-primary' : 'btn btn-small'} onClick={toggleStar} disabled={starBusy}>
-                {star.starred ? '★ Starred' : '☆ Star'} · {star.count}
+                {star.starred ? t("★ Starred") : t("☆ Star")} · {star.count}
               </button>
             ) : (
               <span className="instance-pill">☆ {star.count}</span>
             )}
             {actor ? (
               <button type="button" className={subscription.watching ? 'btn btn-small' : 'btn btn-small btn-primary'} onClick={toggleWatch} disabled={watchBusy}>
-                {subscription.watching ? 'Unwatch' : 'Watch'} · {subscription.watchers}
+                {subscription.watching ? t("Unwatch") : t("Watch")} · {subscription.watchers}
               </button>
             ) : null}
             <span className="instance-pill">{repo.owner.domain}</span>
           </div>
         </div>
         {repo.description ? <p className="muted">{repo.description}</p> : null}
-        {repo.homepageUrl ? <p className="small"><a href={repo.homepageUrl} target="_blank" rel="noreferrer">Homepage ↗</a></p> : null}
+        {repo.homepageUrl ? <p className="small"><a href={repo.homepageUrl} target="_blank" rel="noreferrer">{t("Homepage ↗")}</a></p> : null}
         {repo.topics && repo.topics.length > 0 ? (
           <div className="topic-list">
             {repo.topics.map((topic) => (
@@ -233,34 +234,20 @@ export function RepoLayout() {
         ) : null}
         <div className="clone-bar">
           <code>git clone {repo.cloneUrl}</code>
-          <CopyButton value={`git clone ${repo.cloneUrl}`} label="Copy clone URL" />
+          <CopyButton value={`git clone ${repo.cloneUrl}`} label={t("Copy clone URL")} />
         </div>
-        <nav className="repo-tabs" aria-label="Repository navigation">
-          <NavLink to={base} end className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>
-            Overview
-          </NavLink>
+        <nav className="repo-tabs" aria-label={t("Repository navigation")}>
+          <NavLink to={base} end className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>{t("Overview")} </NavLink>
           <NavLink
             to={`${base}/tree/${encodeURIComponent(repo.defaultBranch)}`}
             className={({ isActive }) => (isActive ? 'tab active' : 'tab')}
-          >
-            Code
-          </NavLink>
-          <NavLink to={`${base}/issues`} className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>
-            Issues
-          </NavLink>
-          <NavLink to={`${base}/pulls`} className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>
-            Pull requests
-          </NavLink>
-          <NavLink to={`${base}/releases`} className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>
-            Releases
-          </NavLink>
-          <NavLink to={`${base}/wiki`} className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>
-            Wiki
-          </NavLink>
+          >{t("Code")} </NavLink>
+          <NavLink to={`${base}/issues`} className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>{t("Issues")} </NavLink>
+          <NavLink to={`${base}/pulls`} className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>{t("Pull requests")} </NavLink>
+          <NavLink to={`${base}/releases`} className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>{t("Releases")} </NavLink>
+          <NavLink to={`${base}/wiki`} className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>{t("Wiki")} </NavLink>
           {canAdmin ? (
-            <NavLink to={`${base}/settings`} className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>
-              Settings
-            </NavLink>
+            <NavLink to={`${base}/settings`} className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>{t("Settings")} </NavLink>
           ) : null}
         </nav>
       </header>
@@ -280,7 +267,7 @@ export function RepoOverview() {
   const base = repoApi(repo.owner.username, repo.name)
 
   async function forkRepository() {
-    const name = window.prompt('Fork repository name', `${repo.name}-fork`)
+    const name = window.prompt(t('Fork repository name'), `${repo.name}-fork`)
     if (!name) return
     setForkBusy(true)
     try {
@@ -334,9 +321,7 @@ export function RepoOverview() {
         <section className="card">
           <div className="section-head">
             <h2>README.md</h2>
-            <Link to={`/${repo.owner.username}/${repo.name}/tree/${encodeURIComponent(repo.defaultBranch)}`} className="btn btn-small">
-              Browse code
-            </Link>
+            <Link to={`/${repo.owner.username}/${repo.name}/tree/${encodeURIComponent(repo.defaultBranch)}`} className="btn btn-small">{t("Browse code")} </Link>
           </div>
           {readmeError ? <p className="muted">{readmeError}</p> : null}
           {readme !== null ? (
@@ -344,16 +329,16 @@ export function RepoOverview() {
               <TextBlock text={readme} />
             </div>
           ) : (
-            <p className="muted">No README.md found on the default branch.</p>
+            <p className="muted">{t("No README.md found on the default branch.")}</p>
           )}
         </section>
         <section className="card">
           <div className="section-head">
-            <h2>Recent commits</h2>
+            <h2>{t("Recent commits")}</h2>
             <span className="instance-pill">{repo.defaultBranch}</span>
           </div>
           {commits.length === 0 ? (
-            <p className="muted">No commits yet.</p>
+            <p className="muted">{t("No commits yet.")}</p>
           ) : (
             <ul className="commit-list">
               {commits.map((commit) => (
@@ -371,47 +356,47 @@ export function RepoOverview() {
         </section>
       </div>
       <aside className="card about-card">
-        <h2>About</h2>
+        <h2>{t("About")}</h2>
         <p>{repo.description || 'No description provided.'}</p>
         <dl className="meta-list">
           <div>
-            <dt>Owner</dt>
+            <dt>{t("Owner")}</dt>
             <dd>
               <Link to={`/users/${repo.owner.username}`}>{repo.owner.username}</Link>
             </dd>
           </div>
           <div>
-            <dt>Default branch</dt>
+            <dt>{t("Default branch")}</dt>
             <dd>
               <code>{repo.defaultBranch}</code>
             </dd>
           </div>
           <div>
-            <dt>Visibility</dt>
+            <dt>{t("Visibility")}</dt>
             <dd>
               <VisibilityBadge visibility={repo.visibility} />
             </dd>
           </div>
           {repo.forkedFrom ? (
             <div>
-              <dt>Forked from</dt>
+              <dt>{t("Forked from")}</dt>
               <dd className="mono-wrap">{repo.forkedFrom}</dd>
             </div>
           ) : null}
           <div>
-            <dt>Updated</dt>
+            <dt>{t("Updated")}</dt>
             <dd>{timeAgo(repo.updatedAt)}</dd>
           </div>
         </dl>
         <div className="quick-start">
-          <h3>Clone</h3>
+          <h3>{t("Clone")}</h3>
           <code className="code-block">git clone {repo.cloneUrl}</code>
         </div>
         {actor ? (
           <div className="quick-start">
-            <h3>Fork</h3>
+            <h3>{t("Fork")}</h3>
             <button type="button" className="btn btn-small" onClick={forkRepository} disabled={forkBusy}>
-              {forkBusy ? 'Forking…' : 'Fork repository'}
+              {forkBusy ? t("Forking…") : t("Fork repository")}
             </button>
           </div>
         ) : null}
@@ -473,7 +458,7 @@ export function RepoTreePage() {
   }
 
   async function createBranch() {
-    const name = window.prompt('New branch name (branched from ' + branch + ')', branch)
+    const name = window.prompt(t('New branch name (branched from ') + branch + ')', branch)
     if (!name || !name.trim()) return
     setError(null)
     try {
@@ -486,7 +471,7 @@ export function RepoTreePage() {
   }
 
   async function deleteBranch() {
-    if (!window.confirm(`Delete branch "${branch}"? This cannot be undone.`)) return
+    if (!window.confirm(t('Delete branch "{branch}"? This cannot be undone.', { branch }))) return
     setError(null)
     try {
       await api.delete(`${base}/branches?name=${encodeURIComponent(branch)}`)
@@ -504,7 +489,7 @@ export function RepoTreePage() {
   return (
     <div>
       <div className="tree-toolbar">
-        <select value={branch} onChange={(e) => goToBranch(e.target.value)} aria-label="Branch">
+        <select value={branch} onChange={(e) => goToBranch(e.target.value)} aria-label={t("Branch")}>
           {branches.length === 0 ? <option value={branch}>{branch}</option> : null}
           {branches.map((b) => (
             <option key={b.name} value={b.name}>
@@ -513,16 +498,12 @@ export function RepoTreePage() {
           ))}
         </select>
         {canWrite ? (
-          <button type="button" className="btn btn-small" onClick={() => void createBranch()}>
-            New branch
-          </button>
+          <button type="button" className="btn btn-small" onClick={() => void createBranch()}>{t("New branch")} </button>
         ) : null}
         {canWrite && branch !== repo.defaultBranch ? (
-          <button type="button" className="btn btn-small btn-danger" onClick={() => void deleteBranch()}>
-            Delete branch
-          </button>
+          <button type="button" className="btn btn-small btn-danger" onClick={() => void deleteBranch()}>{t("Delete branch")} </button>
         ) : null}
-        <nav className="breadcrumbs" aria-label="Breadcrumb">
+        <nav className="breadcrumbs" aria-label={t("Breadcrumb")}>
           <Link to={`${repoBase}/tree/${encodeURIComponent(branch)}`}>{repo.name}</Link>
           {segments.map((segment, index) => (
             <span key={`${segment}-${index}`}>
@@ -533,17 +514,15 @@ export function RepoTreePage() {
             </span>
           ))}
         </nav>
-        <Link to={`${repoBase}/search`} className="btn btn-small">
-          Search code
-        </Link>
+        <Link to={`${repoBase}/search`} className="btn btn-small">{t("Search code")} </Link>
       </div>
 
       <ErrorBanner message={error} />
       {loading ? (
         <LoadingBlock />
       ) : empty ? (
-        <EmptyState title="This repository is empty">
-          <p className="muted">Push your first commit to get started.</p>
+        <EmptyState title={t("This repository is empty")}>
+          <p className="muted">{t("Push your first commit to get started.")}</p>
           <pre className="code-block">{`git init -b ${repo.defaultBranch}
 git remote add origin ${repo.cloneUrl}
 git add .
@@ -583,7 +562,7 @@ git push -u origin ${repo.defaultBranch}`}</pre>
               </div>
             )
           })}
-          {entries.length === 0 ? <div className="empty-state">Directory is empty.</div> : null}
+          {entries.length === 0 ? <div className="empty-state">{t("Directory is empty.")}</div> : null}
         </div>
       )}
     </div>
@@ -648,7 +627,7 @@ export function RepoBlobPage() {
   return (
     <div>
       <div className="tree-toolbar">
-        <nav className="breadcrumbs" aria-label="Breadcrumb">
+        <nav className="breadcrumbs" aria-label={t("Breadcrumb")}>
           <Link to={`${repoBase}/tree/${encodeURIComponent(branch)}`}>{repo.name}</Link>
           {segments.map((segment, index) => (
             <span key={`${segment}-${index}`}>
@@ -681,9 +660,7 @@ export function RepoBlobPage() {
             href={`${base}/raw?ref=${encodeURIComponent(branch)}&path=${encodeURIComponent(path)}`}
             target="_blank"
             rel="noreferrer"
-          >
-            Raw
-          </a>
+          >{t("Raw")} </a>
         </div>
       </div>
       <ErrorBanner message={error || extraError} />
@@ -700,14 +677,12 @@ export function RepoBlobPage() {
                 <Link
                   to={`${repoBase}/tree/${encodeURIComponent(branch)}?path=${encodeURIComponent(parentPath)}`}
                   className="btn btn-small"
-                >
-                  Parent directory
-                </Link>
+                >{t("Parent directory")} </Link>
               ) : null}
             </div>
             {blob.binary ? (
-              <EmptyState title="Binary file">
-                <p className="muted">This file cannot be displayed as text. Use Raw to download it.</p>
+              <EmptyState title={t("Binary file")}>
+                <p className="muted">{t("This file cannot be displayed as text. Use Raw to download it.")}</p>
               </EmptyState>
             ) : (
               <pre className="code-view">{blob.content}</pre>
@@ -719,7 +694,7 @@ export function RepoBlobPage() {
       ) : view === 'blame' ? (
         <div className="card table-card">
           {blameLines.length === 0 ? (
-            <div className="empty-state">No blame information.</div>
+            <div className="empty-state">{t("No blame information.")}</div>
           ) : (
             <div className="blame-list">
               {blameLines.map((line) => (
@@ -741,7 +716,7 @@ export function RepoBlobPage() {
       ) : (
         <div className="card">
           {historyCommits.length === 0 ? (
-            <div className="empty-state">No history for this file.</div>
+            <div className="empty-state">{t("No history for this file.")}</div>
           ) : (
             <ul className="commit-list">
               {historyCommits.map((commit) => (
@@ -800,26 +775,24 @@ export function RepoSearchPage() {
 
   return (
     <div>
-      <PageHeader title="Search code" subtitle={`Repository-wide literal search in ${repo.owner.username}/${repo.name}`} />
+      <PageHeader title={t("Search code")} subtitle={t('Repository-wide literal search in {repo}', { repo: `${repo.owner.username}/${repo.name}` })} />
       <form className="card inline-form search-bar" onSubmit={submit}>
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search code or filenames…"
-          aria-label="Search code"
+          placeholder={t("Search code or filenames…")}
+          aria-label={t("Search code")}
           required
         />
-        <button type="submit" className="btn btn-primary">
-          Search
-        </button>
+        <button type="submit" className="btn btn-primary">{t("Search")} </button>
       </form>
       <ErrorBanner message={error} />
       {!submitted ? (
-        <EmptyState title="Enter a search term" />
+        <EmptyState title={t("Enter a search term")} />
       ) : loading ? (
         <LoadingBlock />
       ) : results.length === 0 ? (
-        <EmptyState title="No matches" />
+        <EmptyState title={t("No matches")} />
       ) : (
         <div className="list-card card">
           {results.map((result, index) => (
@@ -865,7 +838,7 @@ export function CommitPage() {
 
   if (loading) return <LoadingBlock />
   if (error) return <ErrorBanner message={error} />
-  if (!data) return <EmptyState title="Commit not found" />
+  if (!data) return <EmptyState title={t("Commit not found")} />
 
   const { commit, patch, files } = data
   const repoBase = `/${repo.owner.username}/${repo.name}`
@@ -883,19 +856,19 @@ export function CommitPage() {
         <div className="commit-message">{commit.message}</div>
         <dl className="meta-list">
           <div>
-            <dt>Author</dt>
+            <dt>{t("Author")}</dt>
             <dd>
               {commit.authorName} &lt;{commit.authorEmail}&gt;
             </dd>
           </div>
           <div>
-            <dt>Commit</dt>
+            <dt>{t("Commit")}</dt>
             <dd>
               <code>{commit.sha}</code>
             </dd>
           </div>
           <div>
-            <dt>Parents</dt>
+            <dt>{t("Parents")}</dt>
             <dd>
               {commit.parents && commit.parents.length > 0 ? (
                 commit.parents.map((parent) => (
@@ -904,7 +877,7 @@ export function CommitPage() {
                   </Link>
                 ))
               ) : (
-                <span className="muted">root commit</span>
+                <span className="muted">{t("root commit")}</span>
               )}
             </dd>
           </div>
@@ -912,7 +885,7 @@ export function CommitPage() {
       </section>
       {files.length > 0 ? (
         <section className="card">
-          <h2>Files changed</h2>
+          <h2>{t("Files changed")}</h2>
           <ul className="file-list">
             {files.map((file) => (
               <li key={file.path}>
@@ -926,7 +899,7 @@ export function CommitPage() {
         </section>
       ) : null}
       <section className="card">
-        <h2>Patch</h2>
+        <h2>{t("Patch")}</h2>
         <PatchView patch={patch} />
       </section>
     </div>
@@ -1001,25 +974,25 @@ export function IssuesPage() {
   return (
     <div>
       <PageHeader
-        title="Issues"
-        subtitle={`${issues.length} shown · ${repo.owner.username}/${repo.name}`}
+        title={t("Issues")}
+        subtitle={t('{n} shown · {repo}', { n: issues.length, repo: `${repo.owner.username}/${repo.name}` })}
         actions={
           actor ? (
             <button type="button" className="btn btn-primary" onClick={() => setShowNew((v) => !v)}>
-              {showNew ? 'Close' : 'New issue'}
+              {showNew ? t("Close") : t("New issue")}
             </button>
           ) : null
         }
       />
       {showNew ? (
         <form className="card form-card" onSubmit={createIssue}>
-          <h2>Open a new issue</h2>
+          <h2>{t("Open a new issue")}</h2>
           <ErrorBanner message={error} />
           {templates.length > 0 ? (
             <label>
-              <span>Template</span>
+              <span>{t("Template")}</span>
               <select value={selectedTemplate} onChange={(e) => applyTemplate(e.target.value)}>
-                <option value="">Start from scratch</option>
+                <option value="">{t("Start from scratch")}</option>
                 {templates.map((template) => (
                   <option key={template.id} value={template.id}>
                     {template.name}
@@ -1029,20 +1002,18 @@ export function IssuesPage() {
             </label>
           ) : null}
           <label>
-            <span>Title</span>
+            <span>{t("Title")}</span>
             <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} required />
           </label>
           <label>
-            <span>Description</span>
+            <span>{t("Description")}</span>
             <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={5} />
           </label>
           <div className="form-actions">
             <button type="submit" className="btn btn-primary" disabled={busy}>
-              {busy ? 'Creating…' : 'Create issue'}
+              {busy ? t("Creating…") : t("Create issue")}
             </button>
-            <button type="button" className="btn" onClick={() => setShowNew(false)}>
-              Cancel
-            </button>
+            <button type="button" className="btn" onClick={() => setShowNew(false)}>{t("Cancel")} </button>
           </div>
         </form>
       ) : null}
@@ -1062,8 +1033,8 @@ export function IssuesPage() {
       {loading ? (
         <LoadingBlock />
       ) : issues.length === 0 ? (
-        <EmptyState title="No issues">
-          <p className="muted">Nothing matches this filter.</p>
+        <EmptyState title={t("No issues")}>
+          <p className="muted">{t("Nothing matches this filter.")}</p>
         </EmptyState>
       ) : (
         <div className="list-card card">
@@ -1075,7 +1046,7 @@ export function IssuesPage() {
                   {issue.title}
                 </Link>
                 <div className="muted small">
-                  #{issue.number} opened {timeAgo(issue.createdAt)} by <ActorLink uri={issue.author} />
+                  #{issue.number} {t("opened")} {timeAgo(issue.createdAt)} {t("by")} <ActorLink uri={issue.author} />
                 </div>
               </div>
               <div className="issue-labels">
@@ -1144,7 +1115,7 @@ export function IssueDetailPage() {
 
   if (loading) return <LoadingBlock />
   if (error) return <ErrorBanner message={error} />
-  if (!issue) return <EmptyState title="Issue not found" />
+  if (!issue) return <EmptyState title={t("Issue not found")} />
 
   const canEdit = Boolean(actor && (canWrite || actor.uri === issue.author))
 
@@ -1259,13 +1230,13 @@ export function IssueDetailPage() {
         }
         subtitle={
           <span>
-            <StateBadge state={issue.state} /> opened {formatDate(issue.createdAt)} by <ActorLink uri={issue.author} />
+            <StateBadge state={issue.state} /> {t("opened")} {formatDate(issue.createdAt)} {t("by")} <ActorLink uri={issue.author} />
           </span>
         }
         actions={
           canEdit ? (
             <button type="button" className={issue.state === 'open' ? 'btn btn-danger' : 'btn btn-primary'} onClick={toggleState} disabled={busy}>
-              {issue.state === 'open' ? 'Close issue' : 'Reopen issue'}
+              {issue.state === 'open' ? t("Close issue") : t("Reopen issue")}
             </button>
           ) : null
         }
@@ -1275,13 +1246,13 @@ export function IssueDetailPage() {
         <div>
           <section className="card">
             <div className="issue-body">
-              <ActorLink uri={issue.author} /> <span className="muted small">commented {timeAgo(issue.createdAt)}</span>
+              <ActorLink uri={issue.author} /> <span className="muted small">{t("commented")} {timeAgo(issue.createdAt)}</span>
               <TextBlock text={issue.body} />
             </div>
           </section>
           {issue.comments && issue.comments.length > 0 ? (
             <section className="card">
-              <h2>{issue.comments.length} {issue.comments.length === 1 ? 'comment' : 'comments'}</h2>
+              <h2>{t('{n} comments', { n: issue.comments.length })}</h2>
               <div className="comment-list">
                 {issue.comments.map((comment) => (
                   <article key={comment.id} className="comment-item">
@@ -1296,26 +1267,25 @@ export function IssueDetailPage() {
           ) : null}
           {actor ? (
             <form className="card form-card" onSubmit={addComment}>
-              <h2>Add a comment</h2>
+              <h2>{t("Add a comment")}</h2>
               <label>
-                <span>Comment</span>
+                <span>{t("Comment")}</span>
                 <textarea value={commentBody} onChange={(e) => setCommentBody(e.target.value)} rows={4} required />
               </label>
               <div className="form-actions">
                 <button type="submit" className="btn btn-primary" disabled={busy}>
-                  {busy ? 'Posting…' : 'Post comment'}
+                  {busy ? t("Posting…") : t("Post comment")}
                 </button>
               </div>
             </form>
           ) : (
             <p className="muted">
-              <Link to="/login">Sign in</Link> to comment.
-            </p>
+              <Link to="/login">{t("Sign in")}</Link> {t("to comment.")} </p>
           )}
         </div>
         <aside className="issue-sidebar">
           <section className="card">
-            <h3>Milestone</h3>
+            <h3>{t("Milestone")}</h3>
             {issue.milestone ? (
               <div className="milestone-current">
                 <strong>{issue.milestone.title}</strong> <span className="muted small">#{issue.milestone.number}</span>
@@ -1325,12 +1295,12 @@ export function IssueDetailPage() {
                 </div>
               </div>
             ) : (
-              <span className="muted small">No milestone</span>
+              <span className="muted small">{t("No milestone")}</span>
             )}
             {canWrite ? (
               <div className="inline-form">
-                <select value={selectedMilestone} onChange={(e) => setSelectedMilestone(e.target.value)} aria-label="Select milestone">
-                  <option value="">No milestone</option>
+                <select value={selectedMilestone} onChange={(e) => setSelectedMilestone(e.target.value)} aria-label={t("Select milestone")}>
+                  <option value="">{t("No milestone")}</option>
                   {milestones
                     .filter((milestone) => milestone.state === 'open' || milestone.id === issue.milestone?.id)
                     .map((milestone) => (
@@ -1339,16 +1309,14 @@ export function IssueDetailPage() {
                       </option>
                     ))}
                 </select>
-                <button type="button" className="btn btn-small" onClick={updateMilestone} disabled={busy}>
-                  Set
-                </button>
+                <button type="button" className="btn btn-small" onClick={updateMilestone} disabled={busy}>{t("Set")} </button>
               </div>
             ) : null}
           </section>
           <section className="card">
-            <h3>Labels</h3>
+            <h3>{t("Labels")}</h3>
             <div className="issue-labels">
-              {issue.labels.length === 0 ? <span className="muted small">None</span> : null}
+              {issue.labels.length === 0 ? <span className="muted small">{t("None")}</span> : null}
               {issue.labels.map((label) => (
                 <span key={label.id} className="label-chip" style={{ borderColor: `#${label.color}` }}>
                   {label.name}
@@ -1362,8 +1330,8 @@ export function IssueDetailPage() {
             </div>
             {canWrite ? (
               <div className="inline-form">
-                <select value={selectedLabel} onChange={(e) => setSelectedLabel(e.target.value)} aria-label="Select label">
-                  <option value="">Add label…</option>
+                <select value={selectedLabel} onChange={(e) => setSelectedLabel(e.target.value)} aria-label={t("Select label")}>
+                  <option value="">{t("Add label…")}</option>
                   {labels
                     .filter((label) => !presentLabels.has(label.id))
                     .map((label) => (
@@ -1372,21 +1340,19 @@ export function IssueDetailPage() {
                       </option>
                     ))}
                 </select>
-                <button type="button" className="btn btn-small" onClick={addLabel} disabled={!selectedLabel || busy}>
-                  Add
-                </button>
+                <button type="button" className="btn btn-small" onClick={addLabel} disabled={!selectedLabel || busy}>{t("Add")} </button>
               </div>
             ) : null}
           </section>
           <section className="card">
-            <h3>Assignees</h3>
+            <h3>{t("Assignees")}</h3>
             <div className="assignee-list">
-              {issue.assignees.length === 0 ? <span className="muted small">Unassigned</span> : null}
+              {issue.assignees.length === 0 ? <span className="muted small">{t("Unassigned")}</span> : null}
               {issue.assignees.map((uri) => (
                 <span key={uri} className="assignee-chip">
                   <ActorLink uri={uri} />
                   {canWrite ? (
-                    <button type="button" className="chip-remove" aria-label="Remove assignee" onClick={() => removeAssignee(uri.split('/').pop() || '')}>
+                    <button type="button" className="chip-remove" aria-label={t("Remove assignee")} onClick={() => removeAssignee(uri.split('/').pop() || '')}>
                       ×
                     </button>
                   ) : null}
@@ -1396,9 +1362,7 @@ export function IssueDetailPage() {
             {canWrite ? (
               <form className="inline-form" onSubmit={addAssignee}>
                 <input value={assignee} onChange={(e) => setAssignee(e.target.value)} placeholder="username" />
-                <button type="submit" className="btn btn-small" disabled={busy}>
-                  Assign
-                </button>
+                <button type="submit" className="btn btn-small" disabled={busy}>{t("Assign")} </button>
               </form>
             ) : null}
           </section>
@@ -1470,40 +1434,40 @@ export function PullsPage() {
   return (
     <div>
       <PageHeader
-        title="Pull requests"
-        subtitle={`${pulls.length} shown · ${repo.owner.username}/${repo.name}`}
+        title={t("Pull requests")}
+        subtitle={t('{n} shown · {repo}', { n: pulls.length, repo: `${repo.owner.username}/${repo.name}` })}
         actions={
           actor ? (
             <button type="button" className="btn btn-primary" onClick={() => setShowNew((v) => !v)}>
-              {showNew ? 'Close' : 'New pull request'}
+              {showNew ? t("Close") : t("New pull request")}
             </button>
           ) : null
         }
       />
       {showNew ? (
         <form className="card form-card" onSubmit={createPull}>
-          <h2>Open a pull request</h2>
+          <h2>{t("Open a pull request")}</h2>
           <ErrorBanner message={error} />
           <label>
-            <span>Title</span>
+            <span>{t("Title")}</span>
             <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} required />
           </label>
           <label>
-            <span>Description</span>
+            <span>{t("Description")}</span>
             <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={4} />
           </label>
           <div className="form-grid">
             <label>
-              <span>Source branch</span>
+              <span>{t("Source branch")}</span>
               <input value={sourceRef} onChange={(e) => setSourceRef(e.target.value)} placeholder="feature/my-change" required />
             </label>
             <label>
-              <span>Target branch</span>
+              <span>{t("Target branch")}</span>
               <input value={targetRef} onChange={(e) => setTargetRef(e.target.value)} required />
             </label>
           </div>
           <label>
-            <span>Source repository (optional)</span>
+            <span>{t("Source repository (optional)")}</span>
             <input
               value={sourceRepository}
               onChange={(e) => setSourceRepository(e.target.value)}
@@ -1512,22 +1476,17 @@ export function PullsPage() {
           </label>
           <label className="checkbox-row">
             <input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} />
-            <span>Create as draft (cannot be merged until marked ready)</span>
+            <span>{t("Create as draft (cannot be merged until marked ready)")}</span>
           </label>
           <label className="checkbox-row">
             <input type="checkbox" checked={confirmPublish} onChange={(e) => setConfirmPublish(e.target.checked)} />
-            <span>
-              I understand that commits from a private source repository become visible in a public target
-              repository and this cannot be undone after merging.
-            </span>
+            <span>{t("I understand that commits from a private source repository become visible in a public target repository and this cannot be undone after merging.")} </span>
           </label>
           <div className="form-actions">
             <button type="submit" className="btn btn-primary" disabled={busy}>
-              {busy ? 'Opening…' : 'Create pull request'}
+              {busy ? t("Opening…") : t("Create pull request")}
             </button>
-            <button type="button" className="btn" onClick={() => setShowNew(false)}>
-              Cancel
-            </button>
+            <button type="button" className="btn" onClick={() => setShowNew(false)}>{t("Cancel")} </button>
           </div>
         </form>
       ) : null}
@@ -1547,21 +1506,21 @@ export function PullsPage() {
       {loading ? (
         <LoadingBlock />
       ) : pulls.length === 0 ? (
-        <EmptyState title="No pull requests">
-          <p className="muted">Nothing matches this filter.</p>
+        <EmptyState title={t("No pull requests")}>
+          <p className="muted">{t("Nothing matches this filter.")}</p>
         </EmptyState>
       ) : (
         <div className="list-card card">
           {pulls.map((pr) => (
             <article className="list-row" key={pr.id}>
               <StateBadge state={pr.state} />
-              {pr.draft ? <span className="badge badge-state-draft">draft</span> : null}
+              {pr.draft ? <span className="badge badge-state-draft">{t("draft")}</span> : null}
               <div className="list-row-main">
                 <Link to={`/${repo.owner.username}/${repo.name}/pulls/${pr.number}`} className="list-title">
                   {pr.title}
                 </Link>
                 <div className="muted small">
-                  #{pr.number} · <code>{pr.sourceRef}</code> → <code>{pr.targetRef}</code> · opened {timeAgo(pr.createdAt)} by{' '}
+                  #{pr.number} · <code>{pr.sourceRef}</code> → <code>{pr.targetRef}</code> {t("· opened")} {timeAgo(pr.createdAt)} {t("by")}{' '}
                   <ActorLink uri={pr.author} />
                 </div>
               </div>
@@ -1618,7 +1577,7 @@ export function PullDetailPage() {
 
   if (loading) return <LoadingBlock />
   if (error) return <ErrorBanner message={error} />
-  if (!pr) return <EmptyState title="Pull request not found" />
+  if (!pr) return <EmptyState title={t("Pull request not found")} />
 
   const canClose = Boolean(actor && pr.state === 'open' && (canWrite || actor.uri === pr.author))
   const canMarkReady = Boolean(actor && pr.state === 'open' && pr.draft && (canWrite || actor.uri === pr.author))
@@ -1631,7 +1590,7 @@ export function PullDetailPage() {
     try {
       await api.post<Review>(`${base}/pulls/${number}/reviews`, { state: reviewState, body: reviewBody })
       setReviewBody('')
-      setMessage('Review submitted.')
+      setMessage(t("Review submitted."))
       await load()
     } catch (err) {
       setError(errorMessage(err))
@@ -1646,7 +1605,7 @@ export function PullDetailPage() {
     setMessage(null)
     try {
       await api.post<PullRequest>(`${base}/pulls/${number}/close`)
-      setMessage('Pull request closed.')
+      setMessage(t("Pull request closed."))
       await load()
     } catch (err) {
       setError(errorMessage(err))
@@ -1661,7 +1620,7 @@ export function PullDetailPage() {
     setMessage(null)
     try {
       await api.post<PullRequest>(`${base}/pulls/${number}/merge`, { method: mergeMethod })
-      setMessage(`Pull request merged (${mergeMethod}).`)
+      setMessage(t('Pull request merged ({method}).', { method: mergeMethod }))
       await load()
     } catch (err) {
       setError(errorMessage(err))
@@ -1685,7 +1644,7 @@ export function PullDetailPage() {
       setCommentBody('')
       setCommentPath('')
       setCommentLine('')
-      setMessage('Comment added.')
+      setMessage(t("Comment added."))
       await load()
     } catch (err) {
       setError(errorMessage(err))
@@ -1695,7 +1654,7 @@ export function PullDetailPage() {
   }
 
   async function deletePRComment(commentId: string) {
-    if (!window.confirm('Delete this comment?')) return
+    if (!window.confirm(t("Delete this comment?"))) return
     setError(null)
     try {
       await api.delete(`${base}/pulls/${number}/comments/${encodeURIComponent(commentId)}`)
@@ -1712,10 +1671,10 @@ export function PullDetailPage() {
     try {
       if (queued) {
         await api.delete(`${base}/pulls/${number}/merge-queue`)
-        setMessage('Removed from merge queue.')
+        setMessage(t("Removed from merge queue."))
       } else {
         await api.post(`${base}/pulls/${number}/merge-queue`, { method: mergeMethod })
-        setMessage('Added to merge queue.')
+        setMessage(t("Added to merge queue."))
       }
       await load()
     } catch (err) {
@@ -1731,7 +1690,7 @@ export function PullDetailPage() {
     setMessage(null)
     try {
       await api.post(`${base}/pulls/${number}/auto-merge`, { enabled: !pr?.autoMerge, method: mergeMethod })
-      setMessage(pr?.autoMerge ? 'Auto-merge disabled.' : 'Auto-merge enabled.')
+      setMessage(pr?.autoMerge ? t('Auto-merge disabled.') : t('Auto-merge enabled.'))
       await load()
     } catch (err) {
       setError(errorMessage(err))
@@ -1746,7 +1705,7 @@ export function PullDetailPage() {
     setMessage(null)
     try {
       await api.post<PullRequest>(`${base}/pulls/${number}/ready`)
-      setMessage('Draft marked as ready for review.')
+      setMessage(t("Draft marked as ready for review."))
       await load()
     } catch (err) {
       setError(errorMessage(err))
@@ -1766,45 +1725,39 @@ export function PullDetailPage() {
         subtitle={
           <span>
             <StateBadge state={pr.state} />{' '}
-            {pr.draft ? <span className="badge badge-state-draft">draft</span> : null}{' '}
-            <code>{pr.sourceRef}</code> → <code>{pr.targetRef}</code> · opened{' '}
-            {formatDate(pr.createdAt)} by <ActorLink uri={pr.author} />
+            {pr.draft ? <span className="badge badge-state-draft">{t("draft")}</span> : null}{' '}
+            <code>{pr.sourceRef}</code> → <code>{pr.targetRef}</code> {t("· opened")}{' '}
+            {formatDate(pr.createdAt)} {t("by")} <ActorLink uri={pr.author} />
           </span>
         }
         actions={
           <div className="button-row">
             {canMarkReady ? (
-              <button type="button" className="btn" onClick={markReady} disabled={busy}>
-                Mark ready
-              </button>
+              <button type="button" className="btn" onClick={markReady} disabled={busy}>{t("Mark ready")} </button>
             ) : null}
             {canWrite && pr.state === 'open' ? (
               <>
                 <button type="button" className={pr.autoMerge ? 'btn' : 'btn btn-small'} onClick={toggleAutoMerge} disabled={busy}>
-                  {pr.autoMerge ? 'Disable auto-merge' : 'Auto-merge'}
+                  {pr.autoMerge ? t("Disable auto-merge") : t("Auto-merge")}
                 </button>
                 <button type="button" className={queued ? 'btn' : 'btn btn-small'} onClick={toggleMergeQueue} disabled={busy}>
-                  {queued ? 'Leave merge queue' : 'Add to merge queue'}
+                  {queued ? t("Leave merge queue") : t("Add to merge queue")}
                 </button>
                 <select
                   value={mergeMethod}
                   onChange={(e) => setMergeMethod(e.target.value as 'merge' | 'squash' | 'rebase')}
-                  aria-label="Merge method"
+                  aria-label={t("Merge method")}
                   className="merge-method-select"
                 >
-                  <option value="merge">Merge commit</option>
-                  <option value="squash">Squash and merge</option>
-                  <option value="rebase">Rebase and merge</option>
+                  <option value="merge">{t("Merge commit")}</option>
+                  <option value="squash">{t("Squash and merge")}</option>
+                  <option value="rebase">{t("Rebase and merge")}</option>
                 </select>
-                <button type="button" className="btn btn-primary" onClick={mergePull} disabled={busy || pr.draft}>
-                  Merge pull request
-                </button>
+                <button type="button" className="btn btn-primary" onClick={mergePull} disabled={busy || pr.draft}>{t("Merge pull request")} </button>
               </>
             ) : null}
             {canClose ? (
-              <button type="button" className="btn btn-danger" onClick={closePull} disabled={busy}>
-                Close
-              </button>
+              <button type="button" className="btn btn-danger" onClick={closePull} disabled={busy}>{t("Close")} </button>
             ) : null}
           </div>
         }
@@ -1817,34 +1770,34 @@ export function PullDetailPage() {
             <TextBlock text={pr.body} />
             <dl className="meta-list compact">
               <div>
-                <dt>Source</dt>
+                <dt>{t("Source")}</dt>
                 <dd>
                   <span className="mono-wrap">{pr.sourceRepository}</span> · <code>{pr.sourceRef}</code>
                 </dd>
               </div>
               <div>
-                <dt>Target</dt>
+                <dt>{t("Target")}</dt>
                 <dd>
                   <code>{pr.targetRef}</code>
                 </dd>
               </div>
               <div>
-                <dt>Base</dt>
+                <dt>{t("Base")}</dt>
                 <dd>
                   <code>{shortSHA(pr.baseSha)}</code>
                 </dd>
               </div>
               <div>
-                <dt>Head</dt>
+                <dt>{t("Head")}</dt>
                 <dd>
                   <code>{shortSHA(pr.headSha)}</code>
                 </dd>
               </div>
               {pr.state === 'merged' ? (
                 <div>
-                  <dt>Merged</dt>
+                  <dt>{t("Merged")}</dt>
                   <dd>
-                    <code>{shortSHA(pr.mergedSha || '')}</code> by {pr.mergedBy ? <ActorLink uri={pr.mergedBy} /> : '—'}{' '}
+                    <code>{shortSHA(pr.mergedSha || '')}</code> {t("by")} {pr.mergedBy ? <ActorLink uri={pr.mergedBy} /> : '—'}{' '}
                     {pr.mergedAt ? `· ${formatDate(pr.mergedAt)}` : ''}
                   </dd>
                 </div>
@@ -1853,7 +1806,7 @@ export function PullDetailPage() {
           </section>
 
           <section className="card">
-            <h2>Conversation ({pr.comments?.length || 0})</h2>
+            <h2>{t("Conversation (")}{pr.comments?.length || 0})</h2>
             {pr.comments && pr.comments.length > 0 ? (
               <div className="review-list">
                 {pr.comments.map((comment) => (
@@ -1870,41 +1823,39 @@ export function PullDetailPage() {
                     </div>
                     <TextBlock text={comment.body} />
                     {actor && (actor.uri === comment.author || canWrite) ? (
-                      <button type="button" className="btn btn-small btn-danger" onClick={() => void deletePRComment(comment.id)}>
-                        Delete
-                      </button>
+                      <button type="button" className="btn btn-small btn-danger" onClick={() => void deletePRComment(comment.id)}>{t("Delete")} </button>
                     ) : null}
                   </article>
                 ))}
               </div>
             ) : (
-              <p className="muted small">No comments yet.</p>
+              <p className="muted small">{t("No comments yet.")}</p>
             )}
             {actor && pr.state !== 'merged' ? (
               <form className="form-stack comment-form" onSubmit={addComment}>
                 <label>
-                  <span>Comment</span>
+                  <span>{t("Comment")}</span>
                   <textarea
                     value={commentBody}
                     onChange={(e) => setCommentBody(e.target.value)}
                     rows={3}
-                    placeholder="Write a comment…"
+                    placeholder={t("Write a comment…")}
                     required
                   />
                 </label>
                 <div className="form-grid">
                   <label>
-                    <span>File path (optional)</span>
+                    <span>{t("File path (optional)")}</span>
                     <input value={commentPath} onChange={(e) => setCommentPath(e.target.value)} placeholder="src/main.go" />
                   </label>
                   <label>
-                    <span>Line (optional)</span>
+                    <span>{t("Line (optional)")}</span>
                     <input type="number" min={1} value={commentLine} onChange={(e) => setCommentLine(e.target.value)} />
                   </label>
                 </div>
                 <div className="form-actions">
                   <button type="submit" className="btn btn-primary" disabled={commentBusy}>
-                    {commentBusy ? 'Posting…' : 'Post comment'}
+                    {commentBusy ? t("Posting…") : t("Post comment")}
                   </button>
                 </div>
               </form>
@@ -1912,9 +1863,9 @@ export function PullDetailPage() {
           </section>
 
           <section className="card">
-            <h2>Commits ({pr.commits.length})</h2>
+            <h2>{t("Commits (")}{pr.commits.length})</h2>
             {pr.commits.length === 0 ? (
-              <p className="muted">No commits recorded.</p>
+              <p className="muted">{t("No commits recorded.")}</p>
             ) : (
               <ul className="commit-list">
                 {pr.commits.map((commit) => (
@@ -1928,7 +1879,7 @@ export function PullDetailPage() {
           </section>
 
           <section className="card">
-            <h2>Changes</h2>
+            <h2>{t("Changes")}</h2>
             {diff && diff.files.length > 0 ? (
               <ul className="file-list">
                 {diff.files.map((file: FileDiff) => {
@@ -1947,11 +1898,9 @@ export function PullDetailPage() {
                             onClick={() => {
                               setCommentPath(file.path)
                               setCommentLine('')
-                              setMessage(`Commenting on ${file.path} — fill in the conversation form below.`)
+                              setMessage(t('Commenting on {path} — fill in the conversation form below.', { path: file.path }))
                             }}
-                          >
-                            Comment
-                          </button>
+                          >{t("Comment")} </button>
                         ) : null}
                       </div>
                       {fileComments.length > 0 ? (
@@ -1960,7 +1909,7 @@ export function PullDetailPage() {
                             <div key={comment.id} className="inline-comment">
                               <div className="review-head">
                                 <ActorLink uri={comment.author} />
-                                {comment.line ? <span className="badge">line {comment.line}</span> : null}
+                                {comment.line ? <span className="badge">{t("line")} {comment.line}</span> : null}
                                 <span className="muted small">{timeAgo(comment.createdAt)}</span>
                               </div>
                               <TextBlock text={comment.body} />
@@ -1980,8 +1929,8 @@ export function PullDetailPage() {
         <aside>
           {pr.checks && pr.checks.length > 0 ? (
             <section className="card">
-              <h3>Checks ({pr.checks.length})</h3>
-              {pr.checksState ? <p className="muted small">Combined status: {pr.checksState}</p> : null}
+              <h3>{t("Checks (")}{pr.checks.length})</h3>
+              {pr.checksState ? <p className="muted small">{t("Combined status:")} {pr.checksState}</p> : null}
               <ul className="check-list">
                 {pr.checks.map((check) => (
                   <li key={check.context}>
@@ -1990,9 +1939,7 @@ export function PullDetailPage() {
                       <strong>{check.context}</strong>
                       {check.description ? <div className="muted small">{check.description}</div> : null}
                       {check.targetUrl ? (
-                        <a href={check.targetUrl} target="_blank" rel="noreferrer" className="small">
-                          Details
-                        </a>
+                        <a href={check.targetUrl} target="_blank" rel="noreferrer" className="small">{t("Details")} </a>
                       ) : null}
                     </div>
                   </li>
@@ -2001,9 +1948,9 @@ export function PullDetailPage() {
             </section>
           ) : null}
           <section className="card">
-            <h3>Reviews ({pr.reviews.length})</h3>
+            <h3>{t("Reviews (")}{pr.reviews.length})</h3>
             {pr.reviews.length === 0 ? (
-              <p className="muted small">No reviews yet.</p>
+              <p className="muted small">{t("No reviews yet.")}</p>
             ) : (
               <div className="review-list">
                 {pr.reviews.map((review) => (
@@ -2013,8 +1960,7 @@ export function PullDetailPage() {
                       <ActorLink uri={review.reviewer} />
                     </div>
                     {review.body ? <TextBlock text={review.body} /> : null}
-                    <span className="muted small">
-                      on <code>{shortSHA(review.commitSha)}</code> · {timeAgo(review.createdAt)}
+                    <span className="muted small">{t("on")} <code>{shortSHA(review.commitSha)}</code> · {timeAgo(review.createdAt)}
                     </span>
                   </article>
                 ))}
@@ -2023,21 +1969,21 @@ export function PullDetailPage() {
           </section>
           {actor && pr.state === 'open' ? (
             <form className="card form-card" onSubmit={addReview}>
-              <h3>Submit a review</h3>
+              <h3>{t("Submit a review")}</h3>
               <label>
-                <span>Review state</span>
+                <span>{t("Review state")}</span>
                 <select value={reviewState} onChange={(e) => setReviewState(e.target.value as typeof reviewState)}>
-                  <option value="commented">Comment</option>
-                  <option value="approved">Approve</option>
-                  <option value="changes_requested">Request changes</option>
+                  <option value="commented">{t("Comment")}</option>
+                  <option value="approved">{t("Approve")}</option>
+                  <option value="changes_requested">{t("Request changes")}</option>
                 </select>
               </label>
               <label>
-                <span>Comment</span>
+                <span>{t("Comment")}</span>
                 <textarea value={reviewBody} onChange={(e) => setReviewBody(e.target.value)} rows={3} />
               </label>
               <button type="submit" className="btn btn-primary" disabled={busy}>
-                {busy ? 'Submitting…' : 'Submit review'}
+                {busy ? t("Submitting…") : t("Submit review")}
               </button>
             </form>
           ) : null}
@@ -2080,7 +2026,7 @@ function ReleaseAssetList({ base, release, canWrite, onChanged }: { base: string
   }
 
   async function remove(assetId: string) {
-    if (!window.confirm('Delete this asset?')) return
+    if (!window.confirm(t("Delete this asset?"))) return
     setBusy(true)
     setError(null)
     try {
@@ -2103,11 +2049,9 @@ function ReleaseAssetList({ base, release, canWrite, onChanged }: { base: string
               <a href={`${base}/releases/${encodeURIComponent(release.id)}/assets/${encodeURIComponent(asset.id)}`}>
                 {asset.name}
               </a>
-              <span className="muted small"> · {formatSize(asset.size)} · {asset.downloadCount} downloads</span>
+              <span className="muted small"> · {formatSize(asset.size)} · {asset.downloadCount} {t("downloads")}</span>
               {canWrite ? (
-                <button type="button" className="btn btn-small btn-danger" disabled={busy} onClick={() => void remove(asset.id)}>
-                  Remove
-                </button>
+                <button type="button" className="btn btn-small btn-danger" disabled={busy} onClick={() => void remove(asset.id)}>{t("Remove")} </button>
               ) : null}
             </li>
           ))}
@@ -2115,9 +2059,9 @@ function ReleaseAssetList({ base, release, canWrite, onChanged }: { base: string
       ) : null}
       {canWrite ? (
         <form className="inline-form" onSubmit={upload}>
-          <input type="file" name="asset" required aria-label="Release asset file" />
+          <input type="file" name="asset" required aria-label={t("Release asset file")} />
           <button type="submit" className="btn btn-small" disabled={busy}>
-            {busy ? 'Uploading…' : 'Upload asset'}
+            {busy ? t("Uploading…") : t("Upload asset")}
           </button>
         </form>
       ) : null}
@@ -2190,7 +2134,7 @@ export function ReleasesPage() {
   }
 
   async function deleteRelease(release: Release) {
-    if (!window.confirm(`Delete release ${release.tagName}?`)) return
+    if (!window.confirm(t('Delete release {tag}?', { tag: release.tagName }))) return
     setError(null)
     try {
       await api.delete(`${base}/releases/${encodeURIComponent(release.id)}`)
@@ -2203,17 +2147,17 @@ export function ReleasesPage() {
   return (
     <div>
       <PageHeader
-        title="Releases"
-        subtitle={`Published releases for ${repo.owner.username}/${repo.name}`}
+        title={t("Releases")}
+        subtitle={t('Published releases for {repo}', { repo: `${repo.owner.username}/${repo.name}` })}
         actions={
           canWrite ? (
             <div className="button-row">
               <label className="inline-check">
                 <input type="checkbox" checked={showDrafts} onChange={(e) => setShowDrafts(e.target.checked)} />
-                <span>Show drafts</span>
+                <span>{t("Show drafts")}</span>
               </label>
               <button type="button" className="btn btn-primary" onClick={() => setShowForm((v) => !v)}>
-                {showForm ? 'Close' : 'New release'}
+                {showForm ? t("Close") : t("New release")}
               </button>
             </div>
           ) : null
@@ -2222,42 +2166,39 @@ export function ReleasesPage() {
 
       {showForm && canWrite ? (
         <form className="card form-card" onSubmit={createRelease}>
-          <h2>Create a release</h2>
-          <p className="muted">
-            Push a tag first, then attach release notes to it (for example <code>git tag v1.0.0 && git push origin v1.0.0</code>).
+          <h2>{t("Create a release")}</h2>
+          <p className="muted">{t("Push a tag first, then attach release notes to it (for example")} <code>git tag v1.0.0 && git push origin v1.0.0</code>).
           </p>
           <ErrorBanner message={formError} />
           <div className="form-grid">
             <label>
-              <span>Tag</span>
+              <span>{t("Tag")}</span>
               <input value={tagName} onChange={(e) => setTagName(e.target.value)} placeholder="v1.0.0" required />
             </label>
             <label>
-              <span>Release name</span>
-              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Version 1.0.0" />
+              <span>{t("Release name")}</span>
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("Version 1.0.0")} />
             </label>
           </div>
           <label>
-            <span>Release notes</span>
+            <span>{t("Release notes")}</span>
             <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={5} />
           </label>
           <div className="button-row">
             <label className="inline-check">
               <input type="checkbox" checked={prerelease} onChange={(e) => setPrerelease(e.target.checked)} />
-              <span>Pre-release</span>
+              <span>{t("Pre-release")}</span>
             </label>
             <label className="inline-check">
               <input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} />
-              <span>Draft</span>
+              <span>{t("Draft")}</span>
             </label>
           </div>
           <div className="form-actions">
             <button type="submit" className="btn btn-primary" disabled={busy}>
-              {busy ? 'Creating…' : 'Create release'}
+              {busy ? t("Creating…") : t("Create release")}
             </button>
-            <button type="button" className="btn" onClick={() => setShowForm(false)}>
-              Cancel
-            </button>
+            <button type="button" className="btn" onClick={() => setShowForm(false)}>{t("Cancel")} </button>
           </div>
         </form>
       ) : null}
@@ -2266,8 +2207,8 @@ export function ReleasesPage() {
       {loading ? (
         <LoadingBlock />
       ) : releases.length === 0 ? (
-        <EmptyState title="No releases yet">
-          <p className="muted">Tag a commit and create a release to publish notes for it.</p>
+        <EmptyState title={t("No releases yet")}>
+          <p className="muted">{t("Tag a commit and create a release to publish notes for it.")}</p>
         </EmptyState>
       ) : (
         <div className="release-list">
@@ -2278,24 +2219,20 @@ export function ReleasesPage() {
                   <span className="badge">{release.tagName}</span>
                   <h2>{release.name || release.tagName}</h2>
                   <p className="muted small">
-                    <ActorLink uri={release.author} /> · {release.draft ? 'draft' : `published ${formatDate(release.publishedAt || release.createdAt)}`}
+                    <ActorLink uri={release.author} /> · {release.draft ? t("draft") : `published ${formatDate(release.publishedAt || release.createdAt)}`}
                     {release.prerelease ? ' · pre-release' : ''}
                   </p>
                 </div>
                 {canWrite ? (
                   <div className="button-row">
                     {release.draft ? (
-                      <button type="button" className="btn btn-small btn-primary" onClick={() => void publishRelease(release)}>
-                        Publish
-                      </button>
+                      <button type="button" className="btn btn-small btn-primary" onClick={() => void publishRelease(release)}>{t("Publish")} </button>
                     ) : null}
-                    <button type="button" className="btn btn-small btn-danger" onClick={() => void deleteRelease(release)}>
-                      Delete
-                    </button>
+                    <button type="button" className="btn btn-small btn-danger" onClick={() => void deleteRelease(release)}>{t("Delete")} </button>
                   </div>
                 ) : null}
               </div>
-              {release.body ? <TextBlock text={release.body} /> : <p className="muted">No release notes.</p>}
+              {release.body ? <TextBlock text={release.body} /> : <p className="muted">{t("No release notes.")}</p>}
               <ReleaseAssetList base={base} release={release} canWrite={canWrite} onChanged={load} />
             </article>
           ))}
@@ -2359,7 +2296,7 @@ function WebhooksSettings({ base }: { base: string }) {
       const created = await api.post<Webhook>(`${base}/webhooks`, { url, events })
       setUrl('')
       setSecret(created.secret || '')
-      setMessage(`Webhook created for ${created.url}. Copy the signing secret now; it will not be shown again.`)
+      setMessage(t('Webhook created for {url}. Copy the signing secret now; it will not be shown again.', { url: created.url }))
       await load()
     } catch (err) {
       setError(errorMessage(err))
@@ -2386,7 +2323,7 @@ function WebhooksSettings({ base }: { base: string }) {
         rotateSecret: true,
       })
       setSecret(updated.secret || '')
-      setMessage('Signing secret rotated. Update your endpoint now.')
+      setMessage(t("Signing secret rotated. Update your endpoint now."))
       await load()
     } catch (err) {
       setError(errorMessage(err))
@@ -2394,7 +2331,7 @@ function WebhooksSettings({ base }: { base: string }) {
   }
 
   async function deleteWebhook(webhook: Webhook) {
-    if (!window.confirm(`Delete webhook ${webhook.url}?`)) return
+    if (!window.confirm(t('Delete webhook {url}?', { url: webhook.url }))) return
     setError(null)
     try {
       await api.delete(`${base}/webhooks/${encodeURIComponent(webhook.id)}`)
@@ -2412,7 +2349,7 @@ function WebhooksSettings({ base }: { base: string }) {
     setError(null)
     try {
       await api.post(`${base}/webhooks/${encodeURIComponent(webhook.id)}/ping`)
-      setMessage('Test ping queued.')
+      setMessage(t("Test ping queued."))
       await loadDeliveries(webhook.id)
     } catch (err) {
       setError(errorMessage(err))
@@ -2433,10 +2370,8 @@ function WebhooksSettings({ base }: { base: string }) {
 
   return (
     <section className="card form-card">
-      <h2>Webhooks</h2>
-      <p className="muted">
-        Send signed JSON deliveries to external endpoints when issues, pull requests, or releases change. Each request
-        includes <code>X-Nexora-Event</code>, <code>X-Nexora-Delivery</code>, and <code>X-Nexora-Signature</code>{' '}
+      <h2>{t("Webhooks")}</h2>
+      <p className="muted">{t("Send signed JSON deliveries to external endpoints when issues, pull requests, or releases change. Each request includes")} <code>X-Nexora-Event</code>, <code>X-Nexora-Delivery</code>{t(", and")} <code>X-Nexora-Signature</code>{' '}
         (<code>sha256=HMAC(secret, body)</code>).
       </p>
       <ErrorBanner message={error} />
@@ -2444,7 +2379,7 @@ function WebhooksSettings({ base }: { base: string }) {
       {secret ? (
         <div className="banner banner-success token-reveal">
           <div>
-            <strong>Signing secret</strong>
+            <strong>{t("Signing secret")}</strong>
             <code>{secret}</code>
           </div>
           <CopyButton value={secret} />
@@ -2453,7 +2388,7 @@ function WebhooksSettings({ base }: { base: string }) {
       <form className="form-stack" onSubmit={createWebhook}>
         <div className="form-grid">
           <label>
-            <span>Payload URL</span>
+            <span>{t("Payload URL")}</span>
             <input
               value={url}
               onChange={(e) => setUrl(e.target.value)}
@@ -2463,44 +2398,44 @@ function WebhooksSettings({ base }: { base: string }) {
             />
           </label>
           <div>
-            <span className="field-label">Events</span>
+            <span className="field-label">{t("Events")}</span>
             <div className="button-row">
               <label className="inline-check">
                 <input type="checkbox" checked={eventIssues} onChange={(e) => setEventIssues(e.target.checked)} />
-                <span>Issues</span>
+                <span>{t("Issues")}</span>
               </label>
               <label className="inline-check">
                 <input type="checkbox" checked={eventPulls} onChange={(e) => setEventPulls(e.target.checked)} />
-                <span>Pull requests</span>
+                <span>{t("Pull requests")}</span>
               </label>
               <label className="inline-check">
                 <input type="checkbox" checked={eventReleases} onChange={(e) => setEventReleases(e.target.checked)} />
-                <span>Releases</span>
+                <span>{t("Releases")}</span>
               </label>
               <label className="inline-check">
                 <input type="checkbox" checked={eventPush} onChange={(e) => setEventPush(e.target.checked)} />
-                <span>Push</span>
+                <span>{t("Push")}</span>
               </label>
             </div>
           </div>
         </div>
         <div className="form-actions">
           <button type="submit" className="btn btn-primary" disabled={busy}>
-            {busy ? 'Creating…' : 'Add webhook'}
+            {busy ? t("Creating…") : t("Add webhook")}
           </button>
         </div>
       </form>
 
       {webhooks.length === 0 ? (
-        <p className="muted">No webhooks configured.</p>
+        <p className="muted">{t("No webhooks configured.")}</p>
       ) : (
         <div className="table-wrap">
           <table className="data-table">
             <thead>
               <tr>
-                <th>URL</th>
-                <th>Events</th>
-                <th>Status</th>
+                <th>{t("URL")}</th>
+                <th>{t("Events")}</th>
+                <th>{t("Status")}</th>
                 <th />
               </tr>
             </thead>
@@ -2509,24 +2444,16 @@ function WebhooksSettings({ base }: { base: string }) {
                 <tr key={webhook.id}>
                   <td className="mono-wrap">{webhook.url}</td>
                   <td>{webhook.events.join(', ')}</td>
-                  <td>{webhook.active ? 'active' : 'disabled'}</td>
+                  <td>{webhook.active ? t('active') : t('disabled')}</td>
                   <td>
                     <div className="button-row">
-                      <button type="button" className="btn btn-small" onClick={() => void loadDeliveries(webhook.id)}>
-                        Deliveries
-                      </button>
-                      <button type="button" className="btn btn-small" onClick={() => void pingWebhook(webhook)}>
-                        Ping
-                      </button>
+                      <button type="button" className="btn btn-small" onClick={() => void loadDeliveries(webhook.id)}>{t("Deliveries")} </button>
+                      <button type="button" className="btn btn-small" onClick={() => void pingWebhook(webhook)}>{t("Ping")} </button>
                       <button type="button" className="btn btn-small" onClick={() => void toggleWebhook(webhook)}>
-                        {webhook.active ? 'Disable' : 'Enable'}
+                        {webhook.active ? t("Disable") : t("Enable")}
                       </button>
-                      <button type="button" className="btn btn-small" onClick={() => void rotateSecret(webhook)}>
-                        Rotate secret
-                      </button>
-                      <button type="button" className="btn btn-small btn-danger" onClick={() => void deleteWebhook(webhook)}>
-                        Delete
-                      </button>
+                      <button type="button" className="btn btn-small" onClick={() => void rotateSecret(webhook)}>{t("Rotate secret")} </button>
+                      <button type="button" className="btn btn-small btn-danger" onClick={() => void deleteWebhook(webhook)}>{t("Delete")} </button>
                     </div>
                   </td>
                 </tr>
@@ -2538,19 +2465,19 @@ function WebhooksSettings({ base }: { base: string }) {
 
       {selected ? (
         <div>
-          <h3>Recent deliveries</h3>
+          <h3>{t("Recent deliveries")}</h3>
           {deliveries.length === 0 ? (
-            <p className="muted">No deliveries yet.</p>
+            <p className="muted">{t("No deliveries yet.")}</p>
           ) : (
             <div className="table-wrap">
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Event</th>
-                    <th>Status</th>
-                    <th>Attempts</th>
-                    <th>Response</th>
-                    <th>Created</th>
+                    <th>{t("Event")}</th>
+                    <th>{t("Status")}</th>
+                    <th>{t("Attempts")}</th>
+                    <th>{t("Response")}</th>
+                    <th>{t("Created")}</th>
                     <th />
                   </tr>
                 </thead>
@@ -2560,7 +2487,7 @@ function WebhooksSettings({ base }: { base: string }) {
                       <td>
                         <code>{delivery.event}</code>
                       </td>
-                      <td>{delivery.status}</td>
+                      <td>{t(delivery.status)}</td>
                       <td>{delivery.attempts}</td>
                       <td className="mono-wrap">
                         {delivery.lastStatusCode ? `${delivery.lastStatusCode}` : '—'}
@@ -2573,9 +2500,7 @@ function WebhooksSettings({ base }: { base: string }) {
                             type="button"
                             className="btn btn-small"
                             onClick={() => void retryDelivery(selected, delivery.id)}
-                          >
-                            Retry
-                          </button>
+                          >{t("Retry")} </button>
                         ) : null}
                       </td>
                     </tr>
@@ -2622,7 +2547,7 @@ function DeployKeysSettings({ base }: { base: string }) {
       setName('')
       setPublicKey('')
       setReadOnly(true)
-      setMessage('Deploy key added.')
+      setMessage(t("Deploy key added."))
       await load()
     } catch (err) {
       setError(errorMessage(err))
@@ -2632,7 +2557,7 @@ function DeployKeysSettings({ base }: { base: string }) {
   }
 
   async function removeKey(id: string) {
-    if (!window.confirm('Delete this deploy key?')) return
+    if (!window.confirm(t("Delete this deploy key?"))) return
     setError(null)
     try {
       await api.delete(`${base}/deploy-keys/${encodeURIComponent(id)}`)
@@ -2644,43 +2569,43 @@ function DeployKeysSettings({ base }: { base: string }) {
 
   return (
     <section className="card form-card">
-      <h2>Deploy keys</h2>
-      <p className="muted">Repository-scoped SSH keys for CI or automation. Read-only keys can clone/fetch but cannot push.</p>
+      <h2>{t("Deploy keys")}</h2>
+      <p className="muted">{t("Repository-scoped SSH keys for CI or automation. Read-only keys can clone/fetch but cannot push.")}</p>
       <ErrorBanner message={error} />
       <SuccessBanner message={message} />
       <form className="form-stack" onSubmit={addKey}>
         <div className="form-grid">
           <label>
-            <span>Name</span>
+            <span>{t("Name")}</span>
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="ci-runner" maxLength={100} required />
           </label>
           <label>
-            <span>Public key</span>
+            <span>{t("Public key")}</span>
             <textarea value={publicKey} onChange={(e) => setPublicKey(e.target.value)} rows={2} placeholder="ssh-ed25519 AAAA..." required />
           </label>
         </div>
         <label className="inline-check">
           <input type="checkbox" checked={readOnly} onChange={(e) => setReadOnly(e.target.checked)} />
-          <span>Read-only (no push)</span>
+          <span>{t("Read-only (no push)")}</span>
         </label>
         <div className="form-actions">
-          <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Adding…' : 'Add deploy key'}</button>
+          <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? t("Adding…") : t("Add deploy key")}</button>
         </div>
       </form>
       {keys.length === 0 ? (
-        <p className="muted">No deploy keys yet.</p>
+        <p className="muted">{t("No deploy keys yet.")}</p>
       ) : (
         <div className="table-wrap">
           <table className="data-table">
-            <thead><tr><th>Name</th><th>Fingerprint</th><th>Access</th><th>Last used</th><th /></tr></thead>
+            <thead><tr><th>{t("Name")}</th><th>{t("Fingerprint")}</th><th>{t("Access")}</th><th>{t("Last used")}</th><th /></tr></thead>
             <tbody>
               {keys.map((key) => (
                 <tr key={key.id}>
                   <td>{key.name}</td>
                   <td className="mono-wrap">{key.fingerprint}</td>
-                  <td>{key.readOnly ? 'read-only' : 'read/write'}</td>
+                  <td>{key.readOnly ? t('read-only') : t('read/write')}</td>
                   <td>{key.lastUsedAt ? timeAgo(key.lastUsedAt) : 'never'}</td>
-                  <td><button type="button" className="btn btn-small btn-danger" onClick={() => void removeKey(key.id)}>Remove</button></td>
+                  <td><button type="button" className="btn btn-small btn-danger" onClick={() => void removeKey(key.id)}>{t("Remove")}</button></td>
                 </tr>
               ))}
             </tbody>
@@ -2818,8 +2743,8 @@ export function RepoSettingsPage() {
 
   if (!canAdmin) {
     return (
-      <EmptyState title="Administrator access required">
-        <p className="muted">Only local repository owners and admins can change these settings.</p>
+      <EmptyState title={t("Administrator access required")}>
+        <p className="muted">{t("Only local repository owners and admins can change these settings.")}</p>
       </EmptyState>
     )
   }
@@ -2843,7 +2768,7 @@ export function RepoSettingsPage() {
           .filter(Boolean),
       })
       await reloadRepo()
-      setMessage('Repository settings saved.')
+      setMessage(t("Repository settings saved."))
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -2880,7 +2805,7 @@ export function RepoSettingsPage() {
     try {
       await api.post(`${base}/grants`, { actor: grantActor.trim(), role: grantRole })
       setGrantActor('')
-      setMessage('Remote grant recorded and queued for delivery.')
+      setMessage(t("Remote grant recorded and queued for delivery."))
       await loadGrants()
     } catch (err) {
       setError(errorMessage(err))
@@ -2904,7 +2829,7 @@ export function RepoSettingsPage() {
           .map((reviewer) => reviewer.trim())
           .filter(Boolean),
       })
-      setMessage('Branch protection saved.')
+      setMessage(t("Branch protection saved."))
       await loadIssueExtras()
     } catch (err) {
       setError(errorMessage(err))
@@ -2918,7 +2843,7 @@ export function RepoSettingsPage() {
     try {
       await api.put(`${base}/tag-protections`, { pattern: tagPattern.trim() })
       setTagPattern('')
-      setMessage('Tag protection saved.')
+      setMessage(t("Tag protection saved."))
       await loadIssueExtras()
     } catch (err) {
       setError(errorMessage(err))
@@ -2956,7 +2881,7 @@ export function RepoSettingsPage() {
       setTemplateName('')
       setTemplateTitle('')
       setTemplateBody('')
-      setMessage('Issue template created.')
+      setMessage(t("Issue template created."))
       await loadIssueExtras()
     } catch (err) {
       setError(errorMessage(err))
@@ -2987,7 +2912,7 @@ export function RepoSettingsPage() {
       setMilestoneTitle('')
       setMilestoneDescription('')
       setMilestoneDue('')
-      setMessage('Milestone created.')
+      setMessage(t("Milestone created."))
       await loadIssueExtras()
     } catch (err) {
       setError(errorMessage(err))
@@ -3012,7 +2937,7 @@ export function RepoSettingsPage() {
     setMessage(null)
     try {
       await api.delete(`${base}/grants?actor=${encodeURIComponent(actor)}&reason=revoked-via-ui`)
-      setMessage('Grant revoked; private cache purge queued on the remote instance.')
+      setMessage(t("Grant revoked; private cache purge queued on the remote instance."))
       await loadGrants()
     } catch (err) {
       setError(errorMessage(err))
@@ -3044,14 +2969,14 @@ export function RepoSettingsPage() {
           color: labelColor,
           description: labelDescription,
         })
-        setMessage('Label updated.')
+        setMessage(t("Label updated."))
       } else {
         await api.post<Label>(`${base}/labels`, {
           name: labelName,
           color: labelColor,
           description: labelDescription,
         })
-        setMessage('Label created.')
+        setMessage(t("Label created."))
       }
       resetLabelForm()
       await loadLabels()
@@ -3061,13 +2986,13 @@ export function RepoSettingsPage() {
   }
 
   async function deleteLabel(label: Label) {
-    if (!window.confirm(`Delete label "${label.name}"? It will be removed from all issues.`)) return
+    if (!window.confirm(t('Delete label "{name}"? It will be removed from all issues.', { name: label.name }))) return
     setError(null)
     setMessage(null)
     try {
       await api.delete(`${base}/labels/${encodeURIComponent(label.id)}`)
       if (editingLabelId === label.id) resetLabelForm()
-      setMessage('Label deleted.')
+      setMessage(t("Label deleted."))
       await loadLabels()
     } catch (err) {
       setError(errorMessage(err))
@@ -3078,20 +3003,20 @@ export function RepoSettingsPage() {
 
   return (
     <div className="settings-layout">
-      <h2>Repository settings</h2>
+      <h2>{t("Repository settings")}</h2>
       <ErrorBanner message={error} />
       <SuccessBanner message={message} />
       <form className="card form-card" onSubmit={saveSettings}>
         <label>
-          <span>Description</span>
+          <span>{t("Description")}</span>
           <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} maxLength={2000} />
         </label>
         <label>
-          <span>Homepage URL</span>
+          <span>{t("Homepage URL")}</span>
           <input value={homepageUrl} onChange={(e) => setHomepageUrl(e.target.value)} placeholder="https://example.com" maxLength={500} />
         </label>
         <label>
-          <span>Topics (comma-separated, max 10)</span>
+          <span>{t("Topics (comma-separated, max 10)")}</span>
           <input
             value={topics}
             onChange={(e) => setTopics(e.target.value)}
@@ -3100,73 +3025,71 @@ export function RepoSettingsPage() {
         </label>
         <div className="form-grid">
           <label>
-            <span>Visibility</span>
+            <span>{t("Visibility")}</span>
             <select value={visibility} onChange={(e) => setVisibility(e.target.value as 'public' | 'private')}>
-              <option value="public">Public</option>
-              <option value="private">Private</option>
+              <option value="public">{t("Public")}</option>
+              <option value="private">{t("Private")}</option>
             </select>
           </label>
           <label>
-            <span>Default branch</span>
+            <span>{t("Default branch")}</span>
             <input value={defaultBranch} onChange={(e) => setDefaultBranch(e.target.value)} />
           </label>
         </div>
         <label className="checkbox-row">
           <input type="checkbox" checked={acceptRemote} onChange={(e) => setAcceptRemote(e.target.checked)} />
-          <span>Allow remote actors to open issues and pull requests on this repository</span>
+          <span>{t("Allow remote actors to open issues and pull requests on this repository")}</span>
         </label>
         <label className="checkbox-row">
           <input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} />
-          <span>Archive repository (read-only: rejects Git pushes, issues, pull requests, reviews, and comments)</span>
+          <span>{t("Archive repository (read-only: rejects Git pushes, issues, pull requests, reviews, and comments)")}</span>
         </label>
         {visibility === 'public' && repo.visibility === 'private' ? (
-          <p className="warning-text">Changing a private repository to public exposes its metadata and history.</p>
+          <p className="warning-text">{t("Changing a private repository to public exposes its metadata and history.")}</p>
         ) : null}
         <div className="form-actions">
           <button type="submit" className="btn btn-primary" disabled={busy}>
-            {busy ? 'Saving…' : 'Save settings'}
+            {busy ? t("Saving…") : t("Save settings")}
           </button>
         </div>
       </form>
 
       <section className="card form-card">
-        <h2>Labels</h2>
-        <p className="muted">Manage labels available to issues in this repository.</p>
+        <h2>{t("Labels")}</h2>
+        <p className="muted">{t("Manage labels available to issues in this repository.")}</p>
         <form className="inline-form" onSubmit={saveLabel}>
-          <input value={labelName} onChange={(e) => setLabelName(e.target.value)} placeholder="label name" maxLength={50} required />
+          <input value={labelName} onChange={(e) => setLabelName(e.target.value)} placeholder={t("label name")} maxLength={50} required />
           <input
             value={labelColor}
             onChange={(e) => setLabelColor(e.target.value)}
             placeholder="6366f1"
             maxLength={7}
-            aria-label="Label color (6-digit hex)"
+            aria-label={t("Label color (6-digit hex)")}
             style={{ maxWidth: '8rem' }}
           />
           <input
             value={labelDescription}
             onChange={(e) => setLabelDescription(e.target.value)}
-            placeholder="description (optional)"
+            placeholder={t("description (optional)")}
             maxLength={200}
           />
           <button type="submit" className="btn btn-primary">
-            {editingLabelId ? 'Update label' : 'Add label'}
+            {editingLabelId ? t("Update label") : t("Add label")}
           </button>
           {editingLabelId ? (
-            <button type="button" className="btn" onClick={resetLabelForm}>
-              Cancel
-            </button>
+            <button type="button" className="btn" onClick={resetLabelForm}>{t("Cancel")} </button>
           ) : null}
         </form>
         {labels.length === 0 ? (
-          <p className="muted">No labels yet.</p>
+          <p className="muted">{t("No labels yet.")}</p>
         ) : (
           <div className="table-wrap">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Label</th>
-                  <th>Description</th>
-                  <th>Color</th>
+                  <th>{t("Label")}</th>
+                  <th>{t("Description")}</th>
+                  <th>{t("Color")}</th>
                   <th />
                 </tr>
               </thead>
@@ -3184,12 +3107,8 @@ export function RepoSettingsPage() {
                     </td>
                     <td>
                       <div className="button-row">
-                        <button type="button" className="btn btn-small" onClick={() => editLabel(label)}>
-                          Edit
-                        </button>
-                        <button type="button" className="btn btn-small btn-danger" onClick={() => void deleteLabel(label)}>
-                          Delete
-                        </button>
+                        <button type="button" className="btn btn-small" onClick={() => editLabel(label)}>{t("Edit")} </button>
+                        <button type="button" className="btn btn-small btn-danger" onClick={() => void deleteLabel(label)}>{t("Delete")} </button>
                       </div>
                     </td>
                   </tr>
@@ -3201,28 +3120,26 @@ export function RepoSettingsPage() {
       </section>
 
       <section className="card form-card">
-        <h2>Collaborators</h2>
-        <p className="muted">Local users with access to this repository. Remote actors can be granted access through the federation API.</p>
+        <h2>{t("Collaborators")}</h2>
+        <p className="muted">{t("Local users with access to this repository. Remote actors can be granted access through the federation API.")}</p>
         <form className="inline-form" onSubmit={addMember}>
           <input value={memberUsername} onChange={(e) => setMemberUsername(e.target.value)} placeholder="username" required />
           <select value={memberRole} onChange={(e) => setMemberRole(e.target.value)}>
-            <option value="read">read</option>
-            <option value="write">write</option>
-            <option value="admin">admin</option>
+            <option value="read">{t("read")}</option>
+            <option value="write">{t("write")}</option>
+            <option value="admin">{t("admin")}</option>
           </select>
-          <button type="submit" className="btn btn-primary">
-            Add collaborator
-          </button>
+          <button type="submit" className="btn btn-primary">{t("Add collaborator")} </button>
         </form>
         {members.length === 0 ? (
-          <p className="muted">No collaborators yet.</p>
+          <p className="muted">{t("No collaborators yet.")}</p>
         ) : (
           <div className="table-wrap">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>User</th>
-                  <th>Role</th>
+                  <th>{t("User")}</th>
+                  <th>{t("Role")}</th>
                   <th />
                 </tr>
               </thead>
@@ -3232,11 +3149,9 @@ export function RepoSettingsPage() {
                     <td>
                       <Link to={`/users/${member.actor.username}`}>{member.actor.username}</Link>
                     </td>
-                    <td>{member.role}</td>
+                    <td>{t(member.role)}</td>
                     <td>
-                      <button type="button" className="btn btn-small btn-danger" onClick={() => removeMember(member.actor.username)}>
-                        Remove
-                      </button>
+                      <button type="button" className="btn btn-small btn-danger" onClick={() => removeMember(member.actor.username)}>{t("Remove")} </button>
                     </td>
                   </tr>
                 ))}
@@ -3247,17 +3162,15 @@ export function RepoSettingsPage() {
       </section>
 
       <section className="card form-card">
-        <h2>Branch protection</h2>
-        <p className="muted">
-          Require approving reviews on the current head commit before a pull request can be merged into a matching
-          branch. Patterns support shell-style wildcards such as <code>main</code> or <code>release/*</code>.
+        <h2>{t("Branch protection")}</h2>
+        <p className="muted">{t("Require approving reviews on the current head commit before a pull request can be merged into a matching branch. Patterns support shell-style wildcards such as")} <code>main</code> {t("or")} <code>release/*</code>.
         </p>
         <form className="inline-form" onSubmit={saveProtection}>
           <input
             value={protectionPattern}
             onChange={(e) => setProtectionPattern(e.target.value)}
             placeholder="main"
-            aria-label="Branch pattern"
+            aria-label={t("Branch pattern")}
             required
           />
           <input
@@ -3266,33 +3179,31 @@ export function RepoSettingsPage() {
             max={20}
             value={protectionApprovals}
             onChange={(e) => setProtectionApprovals(e.target.value)}
-            aria-label="Required approvals"
+            aria-label={t("Required approvals")}
             style={{ width: '110px' }}
             required
           />
           <input
             value={protectionChecks}
             onChange={(e) => setProtectionChecks(e.target.value)}
-            placeholder="Required checks (e.g. ci/build)"
-            aria-label="Required status checks"
+            placeholder={t("Required checks (e.g. ci/build)")}
+            aria-label={t("Required status checks")}
           />
           <input
             value={protectionReviewers}
             onChange={(e) => setProtectionReviewers(e.target.value)}
-            placeholder="Required reviewers (comma-separated usernames/URIs)"
-            aria-label="Required reviewers"
+            placeholder={t("Required reviewers (comma-separated usernames/URIs)")}
+            aria-label={t("Required reviewers")}
           />
-          <button type="submit" className="btn btn-primary">
-            Save protection
-          </button>
+          <button type="submit" className="btn btn-primary">{t("Save protection")} </button>
         </form>
         {protections.length === 0 ? (
-          <p className="muted small">No branch protections configured.</p>
+          <p className="muted small">{t("No branch protections configured.")}</p>
         ) : (
           <div className="table-wrap">
             <table className="data-table">
               <thead>
-                <tr><th>Pattern</th><th>Required approvals</th><th>Required checks</th><th>Required reviewers</th><th /></tr>
+                <tr><th>{t("Pattern")}</th><th>{t("Required approvals")}</th><th>{t("Required checks")}</th><th>{t("Required reviewers")}</th><th /></tr>
               </thead>
               <tbody>
                 {protections.map((protection) => (
@@ -3302,9 +3213,7 @@ export function RepoSettingsPage() {
                     <td>{(protection.requiredChecks || []).join(', ') || '—'}</td>
                     <td>{(protection.requiredReviewers || []).join(', ') || '—'}</td>
                     <td>
-                      <button type="button" className="btn btn-small btn-danger" onClick={() => deleteProtection(protection.pattern)}>
-                        Remove
-                      </button>
+                      <button type="button" className="btn btn-small btn-danger" onClick={() => deleteProtection(protection.pattern)}>{t("Remove")} </button>
                     </td>
                   </tr>
                 ))}
@@ -3315,33 +3224,31 @@ export function RepoSettingsPage() {
       </section>
 
       <section className="card form-card">
-        <h2>Tag protection</h2>
-        <p className="muted">Reject pushes that create, update, or delete matching tags (shell-style wildcards such as <code>v*</code> or <code>release-*</code>).</p>
+        <h2>{t("Tag protection")}</h2>
+        <p className="muted">{t("Reject pushes that create, update, or delete matching tags (shell-style wildcards such as")} <code>v*</code> {t("or")} <code>release-*</code>).</p>
         <form className="inline-form" onSubmit={saveTagProtection}>
           <input
             value={tagPattern}
             onChange={(e) => setTagPattern(e.target.value)}
             placeholder="release-*"
-            aria-label="Tag pattern"
+            aria-label={t("Tag pattern")}
             required
           />
-          <button type="submit" className="btn btn-primary">Save tag protection</button>
+          <button type="submit" className="btn btn-primary">{t("Save tag protection")}</button>
         </form>
         {tagProtections.length === 0 ? (
-          <p className="muted small">No protected tags configured.</p>
+          <p className="muted small">{t("No protected tags configured.")}</p>
         ) : (
           <div className="table-wrap">
             <table className="data-table">
-              <thead><tr><th>Pattern</th><th>Created</th><th /></tr></thead>
+              <thead><tr><th>{t("Pattern")}</th><th>{t("Created")}</th><th /></tr></thead>
               <tbody>
                 {tagProtections.map((protection) => (
                   <tr key={protection.pattern}>
                     <td><code>{protection.pattern}</code></td>
                     <td>{formatDate(protection.createdAt)}</td>
                     <td>
-                      <button type="button" className="btn btn-small btn-danger" onClick={() => void deleteTagProtection(protection.pattern)}>
-                        Remove
-                      </button>
+                      <button type="button" className="btn btn-small btn-danger" onClick={() => void deleteTagProtection(protection.pattern)}>{t("Remove")} </button>
                     </td>
                   </tr>
                 ))}
@@ -3352,34 +3259,32 @@ export function RepoSettingsPage() {
       </section>
 
       <section className="card form-card">
-        <h2>Issue templates</h2>
-        <p className="muted">Templates prefill the new-issue form. Available to repository writers and admins.</p>
+        <h2>{t("Issue templates")}</h2>
+        <p className="muted">{t("Templates prefill the new-issue form. Available to repository writers and admins.")}</p>
         <form className="form-stack" onSubmit={createTemplate}>
           <div className="form-grid">
             <label>
-              <span>Name</span>
+              <span>{t("Name")}</span>
               <input value={templateName} onChange={(e) => setTemplateName(e.target.value)} placeholder="bug-report" required />
             </label>
             <label>
-              <span>Default title</span>
+              <span>{t("Default title")}</span>
               <input value={templateTitle} onChange={(e) => setTemplateTitle(e.target.value)} placeholder="Bug: " />
             </label>
           </div>
           <label>
-            <span>Default body</span>
-            <textarea value={templateBody} onChange={(e) => setTemplateBody(e.target.value)} rows={3} placeholder="Steps to reproduce…" />
+            <span>{t("Default body")}</span>
+            <textarea value={templateBody} onChange={(e) => setTemplateBody(e.target.value)} rows={3} placeholder={t("Steps to reproduce…")} />
           </label>
           <div className="form-actions">
-            <button type="submit" className="btn btn-primary">
-              Create template
-            </button>
+            <button type="submit" className="btn btn-primary">{t("Create template")} </button>
           </div>
         </form>
         {templates.length > 0 ? (
           <div className="table-wrap">
             <table className="data-table">
               <thead>
-                <tr><th>Name</th><th>Default title</th><th /></tr>
+                <tr><th>{t("Name")}</th><th>{t("Default title")}</th><th /></tr>
               </thead>
               <tbody>
                 {templates.map((template) => (
@@ -3387,9 +3292,7 @@ export function RepoSettingsPage() {
                     <td>{template.name}</td>
                     <td>{template.title || '—'}</td>
                     <td>
-                      <button type="button" className="btn btn-small btn-danger" onClick={() => deleteTemplate(template.id)}>
-                        Delete
-                      </button>
+                      <button type="button" className="btn btn-small btn-danger" onClick={() => deleteTemplate(template.id)}>{t("Delete")} </button>
                     </td>
                   </tr>
                 ))}
@@ -3397,51 +3300,49 @@ export function RepoSettingsPage() {
             </table>
           </div>
         ) : (
-          <p className="muted small">No templates yet.</p>
+          <p className="muted small">{t("No templates yet.")}</p>
         )}
       </section>
 
       <section className="card form-card">
-        <h2>Milestones</h2>
+        <h2>{t("Milestones")}</h2>
         <form className="form-stack" onSubmit={createMilestone}>
           <div className="form-grid">
             <label>
-              <span>Title</span>
+              <span>{t("Title")}</span>
               <input value={milestoneTitle} onChange={(e) => setMilestoneTitle(e.target.value)} placeholder="v1.0" required />
             </label>
             <label>
-              <span>Due date</span>
+              <span>{t("Due date")}</span>
               <input type="date" value={milestoneDue} onChange={(e) => setMilestoneDue(e.target.value)} />
             </label>
           </div>
           <label>
-            <span>Description</span>
+            <span>{t("Description")}</span>
             <textarea value={milestoneDescription} onChange={(e) => setMilestoneDescription(e.target.value)} rows={2} />
           </label>
           <div className="form-actions">
-            <button type="submit" className="btn btn-primary">
-              Create milestone
-            </button>
+            <button type="submit" className="btn btn-primary">{t("Create milestone")} </button>
           </div>
         </form>
         {milestones.length === 0 ? (
-          <p className="muted small">No milestones yet.</p>
+          <p className="muted small">{t("No milestones yet.")}</p>
         ) : (
           <div className="table-wrap">
             <table className="data-table">
               <thead>
-                <tr><th>#</th><th>Title</th><th>State</th><th>Due</th><th /></tr>
+                <tr><th>#</th><th>{t("Title")}</th><th>{t("State")}</th><th>{t("Due")}</th><th /></tr>
               </thead>
               <tbody>
                 {milestones.map((milestone) => (
                   <tr key={milestone.id}>
                     <td>{milestone.number}</td>
                     <td>{milestone.title}</td>
-                    <td>{milestone.state}</td>
+                    <td>{t(milestone.state)}</td>
                     <td>{milestone.dueOn || '—'}</td>
                     <td>
                       <button type="button" className="btn btn-small" onClick={() => toggleMilestone(milestone)}>
-                        {milestone.state === 'open' ? 'Close' : 'Reopen'}
+                        {milestone.state === 'open' ? t("Close") : t("Reopen")}
                       </button>
                     </td>
                   </tr>
@@ -3454,11 +3355,8 @@ export function RepoSettingsPage() {
 
       {repo.visibility === 'private' ? (
         <section className="card form-card">
-          <h2>Remote federation grants</h2>
-          <p className="muted">
-            Remote actors with read or write access. Grants are delivered privately to the actor's home instance.
-            Remote actors can never hold admin or ownership.
-          </p>
+          <h2>{t("Remote federation grants")}</h2>
+          <p className="muted">{t("Remote actors with read or write access. Grants are delivered privately to the actor's home instance. Remote actors can never hold admin or ownership.")} </p>
           <form className="inline-form" onSubmit={addGrant}>
             <input
               value={grantActor}
@@ -3467,22 +3365,20 @@ export function RepoSettingsPage() {
               required
             />
             <select value={grantRole} onChange={(e) => setGrantRole(e.target.value)}>
-              <option value="read">read</option>
-              <option value="write">write</option>
+              <option value="read">{t("read")}</option>
+              <option value="write">{t("write")}</option>
             </select>
-            <button type="submit" className="btn btn-primary">
-              Grant access
-            </button>
+            <button type="submit" className="btn btn-primary">{t("Grant access")} </button>
           </form>
           {activeGrants.length === 0 ? (
-            <p className="muted">No active remote grants.</p>
+            <p className="muted">{t("No active remote grants.")}</p>
           ) : (
             <div className="table-wrap">
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Actor</th>
-                    <th>Role</th>
+                    <th>{t("Actor")}</th>
+                    <th>{t("Role")}</th>
                     <th />
                   </tr>
                 </thead>
@@ -3490,11 +3386,9 @@ export function RepoSettingsPage() {
                   {activeGrants.map((grant) => (
                     <tr key={grant.id}>
                       <td className="mono-wrap">{grant.actor}</td>
-                      <td>{grant.role}</td>
+                      <td>{t(grant.role)}</td>
                       <td>
-                        <button type="button" className="btn btn-small btn-danger" onClick={() => revokeGrant(grant.actor)}>
-                          Revoke
-                        </button>
+                        <button type="button" className="btn btn-small btn-danger" onClick={() => revokeGrant(grant.actor)}>{t("Revoke")} </button>
                       </td>
                     </tr>
                   ))}

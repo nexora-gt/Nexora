@@ -194,15 +194,17 @@ func (s *Server) handleConfirmPasswordReset(w http.ResponseWriter, r *http.Reque
 }
 
 func (s *Server) handleInstance(w http.ResponseWriter, r *http.Request) {
+	relayState, _ := s.relayRuntime()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"name":                s.cfg.InstanceName,
-		"domain":              s.cfg.Domain(),
-		"origin":              s.cfg.ExternalOrigin(),
-		"version":             Version,
-		"protocol":            "np/1",
-		"registrationEnabled": s.cfg.RegistrationEnabled,
-		"relayUrl":            s.cfg.RelayURL,
-		"relayEnabled":        s.cfg.RelayURL != "",
+		"name":                 s.cfg.InstanceName,
+		"domain":               s.cfg.Domain(),
+		"origin":               s.cfg.ExternalOrigin(),
+		"version":              Version,
+		"protocol":             "np/1",
+		"registrationEnabled":  s.cfg.RegistrationEnabled,
+		"relayUrl":             relayState.URL,
+		"relayEnabled":         relayState.URL != "",
+		"relayTokenConfigured": relayState.TokenConfigured,
 	})
 }
 

@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api, errorMessage } from './api'
@@ -81,11 +82,9 @@ export function FederationPage() {
   if (loading || loadingEvents) return <LoadingBlock />
   if (!actor) {
     return (
-      <EmptyState title="Sign in required">
-        <p className="muted">Sign in to inspect federation events and interact with remote instances.</p>
-        <Link to="/login" className="btn btn-primary">
-          Sign in
-        </Link>
+      <EmptyState title={t("Sign in required")}>
+        <p className="muted">{t("Sign in to inspect federation events and interact with remote instances.")}</p>
+        <Link to="/login" className="btn btn-primary">{t("Sign in")} </Link>
       </EmptyState>
     )
   }
@@ -115,11 +114,11 @@ export function FederationPage() {
       try {
         payload = JSON.parse(activityPayload || '{}')
       } catch {
-        setActivityError('Payload must be valid JSON.')
+        setActivityError(t("Payload must be valid JSON."))
         return
       }
       if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) {
-        setActivityError('Payload must be a JSON object.')
+        setActivityError(t("Payload must be a JSON object."))
         return
       }
       const result = await api.post<{ eventId: string; type: string; object: string; to: string[] }>(
@@ -130,7 +129,7 @@ export function FederationPage() {
           payload,
         },
       )
-      setActivityResult(`Queued ${result.type} as ${result.eventId} → ${result.to.join(', ')}`)
+      setActivityResult(t('Queued {type} as {eventId} → {to}', { type: result.type, eventId: result.eventId, to: result.to.join(', ') }))
       setReloadKey((v) => v + 1)
     } catch (err) {
       setActivityError(errorMessage(err))
@@ -142,23 +141,17 @@ export function FederationPage() {
   return (
     <div>
       <PageHeader
-        title="Federation"
-        subtitle="Resolve remote public resources, send signed NP/1 activities, and inspect received events."
+        title={t("Federation")}
+        subtitle={t("Resolve remote public resources, send signed NP/1 activities, and inspect received events.")}
       />
       {instance?.relayEnabled ? (
-        <p className="muted">
-          Relay transport enabled via <code>{instance.relayUrl}</code>. Federation requests try the relay first and fall
-          back to direct HTTPS; NP/1 signatures are still verified end-to-end.
-        </p>
+        <p className="muted">{t("Relay transport enabled via")} <code>{instance.relayUrl}</code>{t(". Federation requests try the relay first and fall back to direct HTTPS; NP/1 signatures are still verified end-to-end.")} </p>
       ) : null}
 
       <div className="form-grid">
         <section className="card form-card">
-          <h2>Resolve remote resource</h2>
-          <p className="muted">
-            Fetch a public remote Actor (<code>/users/name</code>) or Repository (<code>/owner/repo</code>) document
-            through the SSRF-safe federation client.
-          </p>
+          <h2>{t("Resolve remote resource")}</h2>
+          <p className="muted">{t("Fetch a public remote Actor (")}<code>/users/name</code>{t(") or Repository (")}<code>/owner/repo</code>{t(") document through the SSRF-safe federation client.")} </p>
           <ErrorBanner message={resolveError} />
           <form className="inline-form" onSubmit={resolveDocument}>
             <input
@@ -168,7 +161,7 @@ export function FederationPage() {
               required
             />
             <button type="submit" className="btn btn-primary" disabled={resolveBusy}>
-              {resolveBusy ? 'Fetching…' : 'Resolve'}
+              {resolveBusy ? t("Fetching…") : t("Resolve")}
             </button>
           </form>
           {resolved !== null ? (
@@ -177,17 +170,14 @@ export function FederationPage() {
         </section>
 
         <section className="card form-card">
-          <h2>Send federated activity</h2>
-          <p className="muted">
-            Create an actor-signed activity for a remote object URI. The owning instance validates the activity and
-            emits the authoritative event.
-          </p>
+          <h2>{t("Send federated activity")}</h2>
+          <p className="muted">{t("Create an actor-signed activity for a remote object URI. The owning instance validates the activity and emits the authoritative event.")} </p>
           <ErrorBanner message={activityError} />
           <SuccessBanner message={activityResult} />
           <form className="form-stack" onSubmit={sendActivity}>
             <div className="form-grid">
               <label>
-                <span>Activity type</span>
+                <span>{t("Activity type")}</span>
                 <select value={activityType} onChange={(e) => setActivityType(e.target.value)}>
                   {activityTypes.map((type) => (
                     <option key={type} value={type}>
@@ -197,7 +187,7 @@ export function FederationPage() {
                 </select>
               </label>
               <label>
-                <span>Object URI</span>
+                <span>{t("Object URI")}</span>
                 <input
                   value={activityObject}
                   onChange={(e) => setActivityObject(e.target.value)}
@@ -207,7 +197,7 @@ export function FederationPage() {
               </label>
             </div>
             <label>
-              <span>Payload (JSON object)</span>
+              <span>{t("Payload (JSON object)")}</span>
               <textarea
                 value={activityPayload}
                 onChange={(e) => setActivityPayload(e.target.value)}
@@ -217,21 +207,18 @@ export function FederationPage() {
             </label>
             <div className="form-actions">
               <button type="submit" className="btn btn-primary" disabled={activityBusy}>
-                {activityBusy ? 'Sending…' : 'Send activity'}
+                {activityBusy ? t("Sending…") : t("Send activity")}
               </button>
             </div>
           </form>
         </section>
       </div>
 
-      <h2>Received events</h2>
+      <h2>{t("Received events")}</h2>
       <ErrorBanner message={error} />
       {events.length === 0 ? (
-        <EmptyState title="No federated events yet">
-          <p className="muted">
-            When a remote instance delivers an accepted event (public, or private for a granted repository), it
-            will appear here.
-          </p>
+        <EmptyState title={t("No federated events yet")}>
+          <p className="muted">{t("When a remote instance delivers an accepted event (public, or private for a granted repository), it will appear here.")} </p>
         </EmptyState>
       ) : (
         <div className="card">
@@ -241,18 +228,17 @@ export function FederationPage() {
                 <div className="federation-head">
                   <span className="badge badge-state-merged">{event.type}</span>
                   <span className={`badge badge-${event.visibility === 'private' ? 'private' : 'public'}`}>
-                    {event.visibility}
+                    {t(event.visibility)}
                   </span>
                   <span className="instance-pill">{event.origin}</span>
                   <span className="muted small">{formatDate(event.receivedAt)}</span>
                 </div>
                 <div className="federation-object mono-wrap">{event.object}</div>
-                <div className="muted small">
-                  actor: <ActorLink uri={event.actor} />
+                <div className="muted small">{t("actor:")} <ActorLink uri={event.actor} />
                 </div>
                 {event.event?.payload !== undefined ? (
                   <details className="federation-payload">
-                    <summary>Payload</summary>
+                    <summary>{t("Payload")}</summary>
                     <pre className="code-block">{JSON.stringify(event.event.payload, null, 2)}</pre>
                   </details>
                 ) : null}

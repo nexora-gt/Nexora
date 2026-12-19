@@ -367,6 +367,8 @@ systemctl restart nexora
 
 `--register-relay` calls `POST <relay_url>/relay/v1/instances/register` with the instance's canonical origin (`external_url`) and saves the one-time token to `relay_token_file` with mode `0600`. Keep `external_url` stable so the registered origin matches actor/repository URIs. To rotate the relay token, call `POST <relay_url>/relay/v1/instances/rotate-token` with the existing token and overwrite `relay_token_file`.
 
+Instance administrators can also configure the relay at runtime from **Instance administration → Relay** (`GET/PUT/DELETE /api/v1/admin/relay`, `POST /api/v1/admin/relay/register`, `POST /api/v1/admin/relay/rotate-token`): enter the relay URL and registration token to register and connect immediately, paste an existing instance token, rotate the token, or disconnect. The URL and encrypted instance token are stored in `instance_relay_settings` (encrypted with the master key) and override config-file relay settings on restart; a disconnect row overrides a configured `relay_url` so the relay stays disabled until reconnected.
+
 ### Runtime behavior
 
 - A background worker long-polls `POST /relay/v1/connect` and dispatches tunneled requests directly to the local HTTP handler. Only `/federation/v1/inbox` POSTs, `/federation/v1/git/bundles` GETs, and public GET documents can arrive through the tunnel; local `/api/` endpoints are unreachable.
