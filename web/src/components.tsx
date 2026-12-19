@@ -1,5 +1,7 @@
 import { getLocale, t } from './i18n'
 import { useState, type ReactNode } from 'react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import { Link } from 'react-router-dom'
 import type { Repository } from './types'
 
@@ -200,9 +202,53 @@ export function PatchView({ patch }: { patch: string }) {
   )
 }
 
-export function TextBlock({ text }: { text: string }) {
+export interface MarkdownRepoContext {
+  owner: string
+  name: string
+  branch: string
+}
+
+export function TextBlock({ text, repo }: { text: string; repo?: MarkdownRepoContext }) {
   if (!text || !text.trim()) {
     return <p className="muted">{t("No description provided.")}</p>
   }
-  return <div className="prose">{text}</div>
+  const resolveHref = (href?: string) => {
+    if (!href || !repo) return href
+    if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('/') || href.startsWith('#')) return href
+    const [pathPart, hash] = href.split('#', 2)
+    const normalized = pathPart.replace(/^\.\//, '')
+    if (!normalized) return href
+    const target = `/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/blob/${encodeURIComponent(repo.branch)}?path=${encodeURIComponent(normalized)}`
+    return hash ? `${target}#${hash}` : target
+  }
+  const resolveSrc = (src?: string) => {
+    if (!src || !repo) return src
+    if (/^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith('/')) return src
+    const normalized = src.replace(/^\.\//, '')
+    return `/api/v1/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/raw?ref=${encodeURIComponent(repo.branch)}&path=${encodeURIComponent(normalized)}`
+  }
+  return (
+    <div className="prose markdown-body">
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        skipHtml
+        components={{
+          a: ({ node: _node, href, children, ...props }) => {
+            const resolved = resolveHref(href)
+            const external = typeof resolved === 'string' && /^https?:\/\//i.test(resolved)
+            return (
+              <a href={resolved} {...props} target={external ? '_blank' : undefined} rel={external ? 'noreferrer noopener' : undefined}>
+                {children}
+              </a>
+            )
+          },
+          img: ({ node: _node, src, alt, ...props }) => (
+            <img src={resolveSrc(src)} alt={alt || ''} loading="lazy" {...props} />
+          ),
+        }}
+      >
+        {text}
+      </ReactMarkdown>
+    </div>
+  )
 }

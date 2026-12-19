@@ -977,10 +977,79 @@ textarea:focus {
 }
 
 .prose {
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--ink-soft);
+  line-height: 1.65;
+  white-space: normal;
 }
+
+.prose > :first-child { margin-top: 0; }
+.prose > :last-child { margin-bottom: 0; }
+
+.prose h1, .prose h2, .prose h3, .prose h4, .prose h5, .prose h6 {
+  color: var(--ink);
+  font-weight: 700;
+  line-height: 1.3;
+  margin: 1.15em 0 0.5em;
+}
+
+.prose h1 { font-size: 1.55rem; padding-bottom: 0.3rem; border-bottom: 1px solid var(--border); }
+.prose h2 { font-size: 1.3rem; padding-bottom: 0.25rem; border-bottom: 1px solid var(--border); }
+.prose h3 { font-size: 1.1rem; }
+.prose h4 { font-size: 1rem; }
+.prose h5 { font-size: 0.93rem; }
+.prose h6 { font-size: 0.88rem; color: var(--muted); }
+
+.prose p { margin: 0.7em 0; }
+.prose a { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+.prose a:hover { text-decoration-thickness: 2px; }
+.prose strong { color: var(--ink); font-weight: 700; }
+.prose em { font-style: italic; }
+.prose del { opacity: 0.7; }
+
+.prose ul, .prose ol { margin: 0.6em 0; padding-left: 1.5rem; }
+.prose li { margin: 0.25em 0; }
+.prose li > ul, .prose li > ol { margin: 0.2em 0; }
+.prose li.task-list-item { list-style: none; margin-left: -1.35rem; }
+.prose input[type="checkbox"] { margin-right: 0.4rem; vertical-align: middle; }
+
+.prose blockquote {
+  margin: 0.8em 0;
+  padding: 0.35rem 0.9rem;
+  border-left: 3px solid var(--primary);
+  background: var(--surface-2);
+  border-radius: 0 8px 8px 0;
+  color: var(--muted);
+}
+
+.prose code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: var(--surface-2);
+  padding: 0.12em 0.35em;
+  border-radius: 5px;
+  color: var(--ink);
+}
+
+.prose pre {
+  margin: 0.8em 0;
+  padding: 0.8rem 0.9rem;
+  border-radius: 9px;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  overflow-x: auto;
+  white-space: pre;
+  line-height: 1.55;
+  font-size: 0.82rem;
+}
+.prose pre code { background: transparent; padding: 0; color: inherit; font-size: inherit; }
+
+.prose table { border-collapse: collapse; width: 100%; margin: 0.8em 0; display: block; overflow-x: auto; }
+.prose th, .prose td { border: 1px solid var(--border); padding: 0.45rem 0.65rem; text-align: left; }
+.prose th { background: var(--surface-2); color: var(--ink); font-weight: 650; }
+
+.prose hr { border: 0; border-top: 1px solid var(--border); margin: 1.2em 0; }
+.prose img { max-width: 100%; height: auto; border-radius: 8px; }
 
 .code-block {
   display: block;

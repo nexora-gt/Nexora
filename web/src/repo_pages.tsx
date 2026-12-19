@@ -326,7 +326,7 @@ export function RepoOverview() {
           {readmeError ? <p className="muted">{readmeError}</p> : null}
           {readme !== null ? (
             <div className="readme-box">
-              <TextBlock text={readme} />
+              <TextBlock text={readme} repo={{ owner: repo.owner.username, name: repo.name, branch: repo.defaultBranch }} />
             </div>
           ) : (
             <p className="muted">{t("No README.md found on the default branch.")}</p>
