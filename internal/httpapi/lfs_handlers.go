@@ -81,6 +81,11 @@ func (s *Server) handleLFS(w http.ResponseWriter, r *http.Request, repo reposito
 		return true
 	}
 
+	if suffix == "/info/lfs/locks" || strings.HasPrefix(suffix, "/info/lfs/locks/") {
+		s.handleLFSLocks(w, r, repo, actor, suffix, requireRead, requireWrite)
+		return
+	}
+
 	if suffix == "/info/lfs/objects/batch" {
 		if r.Method != http.MethodPost {
 			writeLFSError(w, http.StatusMethodNotAllowed, "method not allowed")

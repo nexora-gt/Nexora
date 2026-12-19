@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -54,6 +55,16 @@ func TestLFSClientEndToEndIntegration(t *testing.T) {
 	}
 	if got := readFile(t, filepath.Join(cloneDir, "README.md")); got != "# LFS Project\n" {
 		t.Fatalf("README mismatch: %q", got)
+	}
+	// Real git-lfs lock / locks / unlock round-trip against the locking API.
+	if out := runGit(t, cloneDir, "lfs", "lock", "data.bin"); !strings.Contains(out, "data.bin") {
+		t.Fatalf("git lfs lock output = %q", out)
+	}
+	if out := runGit(t, cloneDir, "lfs", "locks"); !strings.Contains(out, "data.bin") || !strings.Contains(out, "alice") {
+		t.Fatalf("git lfs locks output = %q", out)
+	}
+	if out := runGit(t, cloneDir, "lfs", "unlock", "data.bin"); !strings.Contains(out, "data.bin") {
+		t.Fatalf("git lfs unlock output = %q", out)
 	}
 	// The stored Git blob must be an LFS pointer, not the raw binary.
 	pointerDir := filepath.Join(t.TempDir(), "pointer")

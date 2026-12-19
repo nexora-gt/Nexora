@@ -503,6 +503,12 @@ ActivityPub and ForgeFed are conceptual references only. Nexora implements **NP/
 - Objects are content-addressed by SHA-256 under `<data_dir>/lfs/objects/<aa>/<bb>/<oid>`; uploads are streamed to a temp file, verified against the OID, and atomically moved. Maximum object size is 2 GB; batch requests allow up to 100 objects.
 - Batch responses use the `basic` transfer adapter with absolute action URLs and echo the caller's Authorization header so `git lfs` can upload/download follow-up requests.
 
+### File locking
+
+- `GET /{owner}/{repo}.git/info/lfs/locks` lists repository locks (`path`, `id`, `limit`, and opaque `cursor` query parameters; max 1000 per page). `POST .../info/lfs/locks` with `{"path":"..."}` creates a lock (write access required; duplicate paths return `409` with the existing lock). `POST .../info/lfs/locks/verify` splits locks into `ours` and `theirs` for the authenticated actor. `POST .../info/lfs/locks/{id}/unlock` removes a lock; only the lock owner or a repository admin using `{"force":true}` may unlock.
+- Locking uses the existing Git credentials (PAT with `git` scope via Basic auth, or session/bearer auth). Reads require repository read access; writes require write access and reject archived repositories. Paths are repository-relative POSIX paths (no `..`, backslashes, or control characters).
+- Locks are stored in `lfs_locks` keyed by `(repository_id, path)` and audited as `lfs.lock.create` / `lfs.lock.unlock`. Real `git lfs lock`, `git lfs locks`, and `git lfs unlock` commands work against these endpoints.
+
 ## 19. Cross-Repository Code Search
 
 - `GET /api/v1/search/code?q=...&limit=...` searches tracked files in up to 25 accessible repositories (public repositories plus private repositories the authenticated actor can read) using literal `git grep` on each repository's default branch.
@@ -519,3 +525,16 @@ ActivityPub and ForgeFed are conceptual references only. Nexora implements **NP/
 
 - Repository updates and deletions publish signed `repository.update` and `repository.delete` events to the repository's event targets: follower origins for public repositories and active grant origins for private repositories.
 - Payload contains a repository snapshot (`id`, `uri`, `owner`, `name`, `description`, `visibility`, `defaultBranch`, `topics`, `archived`, `acceptRemoteContributions`) plus `updatedAt` (and `deletedAt` for delete). Events are queued in the standard outbox with retries/dead-letter and audited as inbox events on recipients.
+
+
+## 22. Branch Management
+
+- `POST /api/v1/repos/{owner}/{repo}/branches` accepts `{"name":"feature/x","from":"main"}` (repository write access required). `from` defaults to the default branch and may be any branch, tag, or commit revision. The branch name is validated with Git ref rules and the new ref is created with a compare-and-swap so an existing branch returns `409 branch_exists`.
+- `DELETE /api/v1/repos/{owner}/{repo}/branches?name=feature%2Fx` deletes a branch (write access required). The default branch (`409 default_branch`), branches matching any branch-protection pattern (`409 branch_protected`), missing branches (`404`), and archived repositories are rejected.
+- The repository Code tab shows **New branch** and **Delete branch** controls for writers. Both operations are audited (`branch.create`, `branch.delete`).
+
+## 23. Label Management
+
+- `PATCH /api/v1/repos/{owner}/{repo}/labels/{id}` updates `name`, `color` (6-digit hex, optional `#`), and/or `description`; `DELETE /api/v1/repos/{owner}/{repo}/labels/{id}` removes a label and its issue associations via cascade. Both require repository write access and reject archived repositories.
+- Label validation matches creation rules (name 1-50 characters, description max 200 characters); duplicate names return `409`. Updates and deletes are audited (`label.update`, `label.delete`).
+- Repository settings includes a Labels section to create, edit, and delete labels.

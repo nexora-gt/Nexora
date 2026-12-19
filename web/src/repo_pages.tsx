@@ -421,7 +421,7 @@ export function RepoOverview() {
 }
 
 export function RepoTreePage() {
-  const { repo } = useRepo()
+  const { repo, canWrite } = useRepo()
   const params = useParams()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -433,6 +433,15 @@ export function RepoTreePage() {
   const [empty, setEmpty] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+
+  async function refreshBranches() {
+    try {
+      const data = await api.get<{ branches: Branch[] }>(`${base}/branches`)
+      setBranches(data.branches || [])
+    } catch {
+      setBranches([])
+    }
+  }
 
   useEffect(() => {
     api
@@ -463,6 +472,31 @@ export function RepoTreePage() {
     navigate(`${repoBase}/tree/${encodeURIComponent(nextBranch)}`)
   }
 
+  async function createBranch() {
+    const name = window.prompt('New branch name (branched from ' + branch + ')', branch)
+    if (!name || !name.trim()) return
+    setError(null)
+    try {
+      const created = await api.post<{ name: string }>(`${base}/branches`, { name: name.trim(), from: branch })
+      await refreshBranches()
+      goToBranch(created.name)
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function deleteBranch() {
+    if (!window.confirm(`Delete branch "${branch}"? This cannot be undone.`)) return
+    setError(null)
+    try {
+      await api.delete(`${base}/branches?name=${encodeURIComponent(branch)}`)
+      await refreshBranches()
+      goToBranch(repo.defaultBranch)
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
   function buildPath(index: number): string {
     return segments.slice(0, index + 1).join('/')
   }
@@ -478,6 +512,16 @@ export function RepoTreePage() {
             </option>
           ))}
         </select>
+        {canWrite ? (
+          <button type="button" className="btn btn-small" onClick={() => void createBranch()}>
+            New branch
+          </button>
+        ) : null}
+        {canWrite && branch !== repo.defaultBranch ? (
+          <button type="button" className="btn btn-small btn-danger" onClick={() => void deleteBranch()}>
+            Delete branch
+          </button>
+        ) : null}
         <nav className="breadcrumbs" aria-label="Breadcrumb">
           <Link to={`${repoBase}/tree/${encodeURIComponent(branch)}`}>{repo.name}</Link>
           {segments.map((segment, index) => (
@@ -2685,6 +2729,11 @@ export function RepoSettingsPage() {
   const [protectionReviewers, setProtectionReviewers] = useState('')
   const [tagProtections, setTagProtections] = useState<Array<{ pattern: string; createdAt: string }>>([])
   const [tagPattern, setTagPattern] = useState('')
+  const [labels, setLabels] = useState<Label[]>([])
+  const [labelName, setLabelName] = useState('')
+  const [labelColor, setLabelColor] = useState('6366f1')
+  const [labelDescription, setLabelDescription] = useState('')
+  const [editingLabelId, setEditingLabelId] = useState<string | null>(null)
 
   const loadMembers = useCallback(async () => {
     if (!canAdmin) return
@@ -2718,6 +2767,20 @@ export function RepoSettingsPage() {
   useEffect(() => {
     void loadGrants()
   }, [loadGrants])
+
+  const loadLabels = useCallback(async () => {
+    if (!canAdmin) return
+    try {
+      const data = await api.get<{ labels: Label[] }>(`${base}/labels`)
+      setLabels(data.labels || [])
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }, [base, canAdmin])
+
+  useEffect(() => {
+    void loadLabels()
+  }, [loadLabels])
 
   const loadIssueExtras = useCallback(async () => {
     if (!canAdmin) return
@@ -2956,6 +3019,61 @@ export function RepoSettingsPage() {
     }
   }
 
+  function resetLabelForm() {
+    setEditingLabelId(null)
+    setLabelName('')
+    setLabelColor('6366f1')
+    setLabelDescription('')
+  }
+
+  function editLabel(label: Label) {
+    setEditingLabelId(label.id)
+    setLabelName(label.name)
+    setLabelColor(label.color)
+    setLabelDescription(label.description)
+  }
+
+  async function saveLabel(event: FormEvent) {
+    event.preventDefault()
+    setError(null)
+    setMessage(null)
+    try {
+      if (editingLabelId) {
+        await api.patch<Label>(`${base}/labels/${encodeURIComponent(editingLabelId)}`, {
+          name: labelName,
+          color: labelColor,
+          description: labelDescription,
+        })
+        setMessage('Label updated.')
+      } else {
+        await api.post<Label>(`${base}/labels`, {
+          name: labelName,
+          color: labelColor,
+          description: labelDescription,
+        })
+        setMessage('Label created.')
+      }
+      resetLabelForm()
+      await loadLabels()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function deleteLabel(label: Label) {
+    if (!window.confirm(`Delete label "${label.name}"? It will be removed from all issues.`)) return
+    setError(null)
+    setMessage(null)
+    try {
+      await api.delete(`${base}/labels/${encodeURIComponent(label.id)}`)
+      if (editingLabelId === label.id) resetLabelForm()
+      setMessage('Label deleted.')
+      await loadLabels()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
   const activeGrants = grants.filter((grant) => !grant.revokedAt)
 
   return (
@@ -3010,6 +3128,77 @@ export function RepoSettingsPage() {
           </button>
         </div>
       </form>
+
+      <section className="card form-card">
+        <h2>Labels</h2>
+        <p className="muted">Manage labels available to issues in this repository.</p>
+        <form className="inline-form" onSubmit={saveLabel}>
+          <input value={labelName} onChange={(e) => setLabelName(e.target.value)} placeholder="label name" maxLength={50} required />
+          <input
+            value={labelColor}
+            onChange={(e) => setLabelColor(e.target.value)}
+            placeholder="6366f1"
+            maxLength={7}
+            aria-label="Label color (6-digit hex)"
+            style={{ maxWidth: '8rem' }}
+          />
+          <input
+            value={labelDescription}
+            onChange={(e) => setLabelDescription(e.target.value)}
+            placeholder="description (optional)"
+            maxLength={200}
+          />
+          <button type="submit" className="btn btn-primary">
+            {editingLabelId ? 'Update label' : 'Add label'}
+          </button>
+          {editingLabelId ? (
+            <button type="button" className="btn" onClick={resetLabelForm}>
+              Cancel
+            </button>
+          ) : null}
+        </form>
+        {labels.length === 0 ? (
+          <p className="muted">No labels yet.</p>
+        ) : (
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Label</th>
+                  <th>Description</th>
+                  <th>Color</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {labels.map((label) => (
+                  <tr key={label.id}>
+                    <td>
+                      <span className="badge label-chip" style={{ borderLeft: `4px solid #${label.color}` }}>
+                        {label.name}
+                      </span>
+                    </td>
+                    <td>{label.description || <span className="muted">—</span>}</td>
+                    <td>
+                      <code>#{label.color}</code>
+                    </td>
+                    <td>
+                      <div className="button-row">
+                        <button type="button" className="btn btn-small" onClick={() => editLabel(label)}>
+                          Edit
+                        </button>
+                        <button type="button" className="btn btn-small btn-danger" onClick={() => void deleteLabel(label)}>
+                          Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       <section className="card form-card">
         <h2>Collaborators</h2>

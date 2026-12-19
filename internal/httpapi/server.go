@@ -273,6 +273,8 @@ func (s *Server) registerRoutes() {
 
 	// Git read API
 	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/branches", s.handleBranches)
+	s.mux.HandleFunc("POST /api/v1/repos/{owner}/{repo}/branches", s.handleCreateBranch)
+	s.mux.HandleFunc("DELETE /api/v1/repos/{owner}/{repo}/branches", s.handleDeleteBranch)
 	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/tags", s.handleTags)
 	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/tree", s.handleTree)
 	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/blob", s.handleBlob)
@@ -294,6 +296,8 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/v1/repos/{owner}/{repo}/issues/{number}/comments", s.handleAddComment)
 	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/labels", s.handleListLabels)
 	s.mux.HandleFunc("POST /api/v1/repos/{owner}/{repo}/labels", s.handleCreateLabel)
+	s.mux.HandleFunc("PATCH /api/v1/repos/{owner}/{repo}/labels/{id}", s.handleUpdateLabel)
+	s.mux.HandleFunc("DELETE /api/v1/repos/{owner}/{repo}/labels/{id}", s.handleDeleteLabel)
 	s.mux.HandleFunc("POST /api/v1/repos/{owner}/{repo}/issues/{number}/labels", s.handleAddLabel)
 	s.mux.HandleFunc("DELETE /api/v1/repos/{owner}/{repo}/issues/{number}/labels/{labelId}", s.handleRemoveLabel)
 	s.mux.HandleFunc("POST /api/v1/repos/{owner}/{repo}/issues/{number}/assignees", s.handleAddAssignee)
