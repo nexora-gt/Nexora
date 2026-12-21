@@ -11,6 +11,18 @@ Nexora is a lightweight, decentralized, federated Git forge. Every person or org
 - **Open** — the protocol is specified independently of the implementation.
 - **Lightweight** — one Go binary, PostgreSQL, and the system Git CLI.
 
+## Scope and Current Limitations
+
+Nexora is not a drop-in replacement for GitHub, GitLab, Forgejo, or Gitea. It is designed to own repositories and federate with other instances, and it can be used alongside existing services.
+
+- **Database**: PostgreSQL 18+ only. There is no SQLite backend.
+- **Federation**: NP/1 only. ActivityPub and ForgeFed are design references; no bridge or wire compatibility is provided.
+- **CI/CD**: No built-in CI runners, GitHub Actions-compatible workflows, or package/container registry. External CI integrates through repository webhooks (HMAC-SHA256 signed) and the Commit Status API, including branch-protection required checks.
+- **Import**: No dedicated GitHub/Gitea importer. Git history, branches, tags, and LFS objects can be migrated with `git` (`clone --mirror` / push). Issues, PRs, wiki, and releases require separate migration through the REST API.
+- **Availability**: Self-hosted. The official instance is under development and is not always online.
+
+Public documentation for positioning, migration, CI integration, sizing, threat model, and NP/1 verification lives at <https://nexora-gt.github.io/docs/>.
+
 ## Project Status
 
 - **Phase 0** — complete: repository scaffold, plan, NP/1 specification, JSON Schemas, conformance vectors, Go/React build, database migrations, health check.
@@ -70,6 +82,10 @@ tests/                  Integration and conformance tests
 - PostgreSQL 18+ (or a compatible version)
 
 Docker and `make` are not required.
+
+### Performance baseline
+
+For a lightweight local sample of process memory/CPU and `/healthz` latency, run `scripts/benchmark.sh` (Linux) or `scripts/benchmark.ps1` (Windows PowerShell). Reference idle measurements, VPS sizing guidance, storage growth notes, and full methodology are documented at <https://nexora-gt.github.io/docs/performance/>. These are sanity-check tools, not a full load generator.
 
 ## Quick Start
 
