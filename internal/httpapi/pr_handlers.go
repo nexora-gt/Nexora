@@ -20,7 +20,15 @@ func (s *Server) handleListPulls(w http.ResponseWriter, r *http.Request) {
 	}
 	limit := parsePositiveInt(r.URL.Query().Get("limit"), 30, 100)
 	offset := parseNonNegativeInt(r.URL.Query().Get("offset"), 0)
-	pulls, err := s.prs.List(r.Context(), repo, state.Actor, r.URL.Query().Get("state"), limit, offset)
+	query := r.URL.Query()
+	pulls, err := s.prs.ListFiltered(r.Context(), repo, state.Actor, pullrequest.ListFilter{
+		State:     query.Get("state"),
+		Label:     query.Get("label"),
+		Assignee:  query.Get("assignee"),
+		Author:    query.Get("author"),
+		Milestone: query.Get("milestone"),
+		Query:     query.Get("q"),
+	}, limit, offset)
 	if err != nil {
 		s.mapError(w, "list pull requests", err)
 		return

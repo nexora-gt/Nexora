@@ -23,9 +23,13 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_json", "invalid request body")
 		return
 	}
-	if _, err := s.auth.Register(r.Context(), input.Username, input.Password, input.Email); err != nil {
+	registered, err := s.auth.Register(r.Context(), input.Username, input.Password, input.Email)
+	if err != nil {
 		s.mapError(w, "register", err)
 		return
+	}
+	if err := s.fed.PublishActorEvent(r.Context(), "actor.create", registered, nil); err != nil {
+		s.logger.Error("publish actor.create event failed", "actor", registered.URI, "error", err)
 	}
 	raw, session, actor, err := s.auth.Login(r.Context(), input.Username, input.Password, userAgent(r), clientIP(r))
 	if err != nil {
@@ -196,12 +200,12 @@ func (s *Server) handleConfirmPasswordReset(w http.ResponseWriter, r *http.Reque
 func (s *Server) handleInstance(w http.ResponseWriter, r *http.Request) {
 	relayState, _ := s.relayRuntime()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"name":                 s.cfg.InstanceName,
+		"name":                 s.effectiveInstanceName(),
 		"domain":               s.cfg.Domain(),
 		"origin":               s.cfg.ExternalOrigin(),
 		"version":              Version,
 		"protocol":             "np/1",
-		"registrationEnabled":  s.cfg.RegistrationEnabled,
+		"registrationEnabled":  s.effectiveRegistrationEnabled(),
 		"relayUrl":             relayState.URL,
 		"relayEnabled":         relayState.URL != "",
 		"relayTokenConfigured": relayState.TokenConfigured,
@@ -215,7 +219,11 @@ func (s *Server) handleUserProfile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "user not found")
 		return
 	}
-	repos, err := s.repos.ListOwnedByUsername(r.Context(), username)
+	state, ok := s.optionalActorForAPI(w, r)
+	if !ok {
+		return
+	}
+	repos, err := s.repos.ListOwnedByUsernameForViewer(r.Context(), username, state.Actor)
 	if err != nil {
 		s.writeInternalError(w, "list user repositories", err)
 		return
@@ -277,6 +285,9 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.writeInternalError(w, "reload profile", err)
 		return
+	}
+	if err := s.fed.PublishActorEvent(r.Context(), "actor.update", updated, nil); err != nil {
+		s.logger.Error("publish actor.update event failed", "actor", updated.URI, "error", err)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"actor": actorDTO(updated)})
 }

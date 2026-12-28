@@ -540,3 +540,62 @@ ActivityPub and ForgeFed are conceptual references only. Nexora implements **NP/
 - `PATCH /api/v1/repos/{owner}/{repo}/labels/{id}` updates `name`, `color` (6-digit hex, optional `#`), and/or `description`; `DELETE /api/v1/repos/{owner}/{repo}/labels/{id}` removes a label and its issue associations via cascade. Both require repository write access and reject archived repositories.
 - Label validation matches creation rules (name 1-50 characters, description max 200 characters); duplicate names return `409`. Updates and deletes are audited (`label.update`, `label.delete`).
 - Repository settings includes a Labels section to create, edit, and delete labels.
+
+
+## 24. PR Lifecycle, Metadata, and Comment Federation
+
+- `PATCH /api/v1/repos/{owner}/{repo}/pulls/{number}` edits title, body, and draft state (author or repository writer).
+- `POST .../pulls/{number}/reopen` reopens a closed pull request (merged PRs cannot be reopened). Emits `pull_request.reopen`.
+- `PATCH .../pulls/{number}/metadata` sets `labels`, `assignees`, and `milestone` (title/number or `null` to clear). Convenience endpoints: `POST/DELETE .../pulls/{number}/labels`, `POST/DELETE .../pulls/{number}/assignees`.
+- `POST .../pulls/{number}/reviews/{reviewId}/dismiss` marks a review dismissed; dismissed reviews no longer count toward approvals.
+- PR comments are federated as `pull_request.comment` events and deduplicated by `origin_event_id`.
+- Issue comments support `PATCH/DELETE .../issues/{number}/comments/{id}` (author or repository writer).
+- Issue templates support `PATCH .../issue-templates/{id}`; milestones support `PATCH/DELETE .../milestones/{number}`.
+
+## 25. Repository Operations
+
+- `PATCH /api/v1/repos/{owner}/{repo}` accepts `name` and `owner` (username or organization slug) for rename/transfer. Issue and PR URIs under the repository are rewritten in the same transaction. The Git storage directory is keyed by repository UUID and does not move.
+- `GET /api/v1/repos/{owner}/{repo}/compare?base=...&head=...` returns merge base, commits, file stats, and patch.
+- `GET /api/v1/repos/{owner}/{repo}/archive?format=zip|tar.gz&ref=...` downloads a snapshot archive.
+- Commit detail responses include `signature` (`signed`, `verified`, `status`, `signer`). Verification uses `git verify-commit` when the signer key is available locally; otherwise the commit is reported as signed but unverified.
+- `GET/POST/DELETE /api/v1/repos/{owner}/{repo}/lfs-locks` manage LFS locks from the web UI/session API (in addition to the Git LFS lock protocol).
+
+## 26. Organizations, Notifications, and Account Deletion
+
+- `PATCH /api/v1/orgs/{slug}` edits display name and bio (owner/admin); `DELETE /api/v1/orgs/{slug}` soft-deletes an organization that owns no repositories (owner only).
+- Organization pages list private repositories to viewers with access (owner, organization member, or repository member).
+- `GET/PUT /api/v1/notifications/preferences` stores per-user category preferences (`issues`, `pull_requests`, `reviews`, `mentions`, `email`); disabled categories are skipped during notification fan-out.
+- `DELETE /api/v1/user` with `{"password":"..."}` soft-deletes the local account, revokes sessions and tokens, and refuses to delete the last active administrator.
+
+## 27. Federation Events and Allowlist
+
+- Additional event types: `pull_request.reopen`, `pull_request.comment`, `release.create`, `release.update`, `release.publish`, `release.delete`, `actor.create`, `actor.update`, `actor.delete`.
+- `repository.create` is published when a repository is created; `actor.update` is published on profile changes.
+- Remote actors with write access may merge pull requests via the `pull_request.merge` activity.
+- `GET/POST/DELETE /api/v1/admin/instance-allowlist` manages an optional allowlist. When non-empty, inbox requests from origins not on the list are rejected with `403 instance_not_allowlisted`.
+
+## 28. Observability and Discovery
+
+- `GET /metrics` exposes Prometheus text metrics (users, repositories, issues, open PRs, federation delivery/inbox counters).
+- `GET /api/v1/openapi.json` serves an OpenAPI 3.0 document describing the main endpoints.
+- `GET /sitemap.xml` lists public repositories; `GET /robots.txt` disallows API/admin/settings/federation paths.
+
+
+## 29. Filters, Wiki History, Snippets, and Instance Settings
+
+- Issue and PR listings accept `state`, `label` (name or ID), `assignee` (username or actor URI), `author`, `milestone` (title or number), and `q` (title/body substring) query parameters. The Issues and Pull requests pages expose matching filter controls.
+- Wiki pages record a revision on every save. `GET .../wiki/{slug}/revisions` lists revisions, `GET .../wiki-revisions/{revisionId}` returns one, and `GET .../wiki-search?q=...` searches titles, bodies, and slugs.
+- Snippets support comments (`GET/POST .../snippets/{id}/comments`, `DELETE .../comments/{commentId}`), revision history (`GET .../snippets/{id}/revisions`), and forking (`POST .../snippets/{id}/fork`).
+- `GET/PATCH /api/v1/admin/settings` reads and updates `instanceName` and `registrationEnabled`. Overrides are stored in `instance_settings`, applied at startup, and take effect immediately (registration policy is enforced by the auth service).
+- Email notification delivery respects the per-user `email` notification preference.
+- Commit signature inspection now reads `git verify-commit` diagnostics from stderr and recognizes both GPG and SSH signatures.
+
+
+## 30. Additional Endpoints and UI
+
+- `GET .../issues/{number}/comments` lists issue comments; `GET .../pulls/{number}/reviews` lists PR reviews.
+- `GET .../wiki/{slug}/revisions/{revisionId}/diff` returns a line-based diff against the previous revision.
+- `PATCH .../snippets/{id}/comments/{commentId}` edits a snippet comment (author or admin).
+- User profiles (`GET /api/v1/users/{username}`) include private repositories the viewer can access.
+- `actor.create` is emitted on registration and `actor.delete` on account deletion; `issue.create` activities accept optional `labels`, `assignees`, and `milestone` fields.
+- Issue templates and milestones can be edited/deleted from repository settings; the Pull requests page shows the merge queue; Issues, Pull requests, and Notifications support "Load more" pagination.

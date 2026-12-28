@@ -14,6 +14,7 @@ import (
 	"nexora.dev/nexora/internal/config"
 	"nexora.dev/nexora/internal/git"
 	"nexora.dev/nexora/internal/identity"
+	"nexora.dev/nexora/internal/issue"
 	"nexora.dev/nexora/internal/permission"
 	"nexora.dev/nexora/internal/repository"
 	"nexora.dev/nexora/internal/storage"
@@ -65,6 +66,10 @@ type PullRequest struct {
 	Checks              []CheckStatus       `json:"checks"`
 	ChecksState         string              `json:"checksState,omitempty"`
 	Comments            []PRComment         `json:"comments"`
+	MilestoneID         string              `json:"-"`
+	Milestone           *issue.Milestone    `json:"milestone,omitempty"`
+	Labels              []issue.Label       `json:"labels"`
+	Assignees           []string            `json:"assignees"`
 }
 
 type CheckStatus struct {
@@ -85,15 +90,16 @@ type PullRequestCommit struct {
 }
 
 type Review struct {
-	ID              string    `json:"id"`
-	URI             string    `json:"uri"`
-	PullRequestID   string    `json:"pullRequestId"`
-	ReviewerActor   string    `json:"reviewer"`
-	ReviewerActorID string    `json:"-"`
-	State           string    `json:"state"`
-	Body            string    `json:"body"`
-	CommitSHA       string    `json:"commitSha"`
-	CreatedAt       time.Time `json:"createdAt"`
+	ID              string     `json:"id"`
+	URI             string     `json:"uri"`
+	PullRequestID   string     `json:"pullRequestId"`
+	ReviewerActor   string     `json:"reviewer"`
+	ReviewerActorID string     `json:"-"`
+	State           string     `json:"state"`
+	Body            string     `json:"body"`
+	CommitSHA       string     `json:"commitSha"`
+	CreatedAt       time.Time  `json:"createdAt"`
+	DismissedAt     *time.Time `json:"dismissedAt,omitempty"`
 }
 
 // Notifier receives best-effort notifications for pull request events.
@@ -139,7 +145,8 @@ const prSelect = `
 	       source_repository_uri, COALESCE(source_repository_id::text, ''),
 	       source_ref, target_ref, base_sha, head_sha,
 	       COALESCE(merged_sha, ''), COALESCE(merged_by_actor_uri, ''),
-	       merged_at, closed_at, created_at, updated_at, merge_method, draft, auto_merge, auto_merge_method
+	       merged_at, closed_at, created_at, updated_at, merge_method, draft, auto_merge, auto_merge_method,
+	       COALESCE(milestone_id::text, '')
 	FROM pull_requests`
 
 func scanPR(row pgx.Row) (PullRequest, error) {
@@ -151,6 +158,7 @@ func scanPR(row pgx.Row) (PullRequest, error) {
 		&pr.SourceRef, &pr.TargetRef, &pr.BaseSHA, &pr.HeadSHA,
 		&pr.MergedSHA, &pr.MergedByActorURI,
 		&pr.MergedAt, &pr.ClosedAt, &pr.CreatedAt, &pr.UpdatedAt, &pr.MergeMethod, &pr.Draft, &pr.AutoMerge, &pr.AutoMergeMethod,
+		&pr.MilestoneID,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return PullRequest{}, storage.ErrNotFound
@@ -160,6 +168,8 @@ func scanPR(row pgx.Row) (PullRequest, error) {
 	}
 	pr.Commits = []PullRequestCommit{}
 	pr.Reviews = []Review{}
+	pr.Labels = []issue.Label{}
+	pr.Assignees = []string{}
 	return pr, nil
 }
 
@@ -193,7 +203,70 @@ func (s *Service) loadDetails(ctx context.Context, pr *PullRequest) error {
 		return err
 	}
 	pr.Comments = comments
+	labels, err := s.listPRLabels(ctx, pr.ID)
+	if err != nil {
+		return err
+	}
+	pr.Labels = labels
+	assignees, err := s.listPRAssignees(ctx, pr.ID)
+	if err != nil {
+		return err
+	}
+	pr.Assignees = assignees
+	if pr.MilestoneID != "" {
+		var m issue.Milestone
+		err := s.db.Pool.QueryRow(ctx, `
+			SELECT id::text, number, title, description, state, due_on, created_at, updated_at, closed_at
+			FROM milestones WHERE id = $1`, pr.MilestoneID,
+		).Scan(&m.ID, &m.Number, &m.Title, &m.Description, &m.State, &m.DueOn, &m.CreatedAt, &m.UpdatedAt, &m.ClosedAt)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if err == nil {
+			pr.Milestone = &m
+		}
+	}
 	return nil
+}
+
+func (s *Service) listPRLabels(ctx context.Context, prID string) ([]issue.Label, error) {
+	rows, err := s.db.Pool.Query(ctx, `
+		SELECT l.id::text, l.name, l.color, l.description
+		FROM labels l
+		JOIN pull_request_labels pl ON pl.label_id = l.id
+		WHERE pl.pull_request_id = $1
+		ORDER BY l.name`, prID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	labels := []issue.Label{}
+	for rows.Next() {
+		var l issue.Label
+		if err := rows.Scan(&l.ID, &l.Name, &l.Color, &l.Description); err != nil {
+			return nil, err
+		}
+		labels = append(labels, l)
+	}
+	return labels, rows.Err()
+}
+
+func (s *Service) listPRAssignees(ctx context.Context, prID string) ([]string, error) {
+	rows, err := s.db.Pool.Query(ctx, `
+		SELECT actor_uri FROM pull_request_assignees WHERE pull_request_id = $1 ORDER BY actor_uri`, prID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	assignees := []string{}
+	for rows.Next() {
+		var uri string
+		if err := rows.Scan(&uri); err != nil {
+			return nil, err
+		}
+		assignees = append(assignees, uri)
+	}
+	return assignees, rows.Err()
 }
 
 func (s *Service) listChecks(ctx context.Context, repoID, sha string) ([]CheckStatus, error) {
@@ -261,7 +334,7 @@ func (s *Service) listCommits(ctx context.Context, prID string) ([]PullRequestCo
 func (s *Service) listReviews(ctx context.Context, prID string) ([]Review, error) {
 	rows, err := s.db.Pool.Query(ctx, `
 		SELECT id::text, uri, pull_request_id::text, reviewer_actor_uri,
-		       COALESCE(reviewer_actor_id::text, ''), state, body, commit_sha, created_at
+		       COALESCE(reviewer_actor_id::text, ''), state, body, commit_sha, created_at, dismissed_at
 		FROM pull_request_reviews
 		WHERE pull_request_id = $1
 		ORDER BY created_at`, prID)
@@ -272,7 +345,7 @@ func (s *Service) listReviews(ctx context.Context, prID string) ([]Review, error
 	reviews := []Review{}
 	for rows.Next() {
 		var r Review
-		if err := rows.Scan(&r.ID, &r.URI, &r.PullRequestID, &r.ReviewerActor, &r.ReviewerActorID, &r.State, &r.Body, &r.CommitSHA, &r.CreatedAt); err != nil {
+		if err := rows.Scan(&r.ID, &r.URI, &r.PullRequestID, &r.ReviewerActor, &r.ReviewerActorID, &r.State, &r.Body, &r.CommitSHA, &r.CreatedAt, &r.DismissedAt); err != nil {
 			return nil, err
 		}
 		reviews = append(reviews, r)
@@ -861,7 +934,21 @@ func (s *Service) Get(ctx context.Context, repo repository.Repository, number in
 	return pr, nil
 }
 
+// ListFilter narrows pull request listings.
+type ListFilter struct {
+	State     string
+	Label     string
+	Assignee  string
+	Author    string
+	Milestone string
+	Query     string
+}
+
 func (s *Service) List(ctx context.Context, repo repository.Repository, actor *identity.Actor, state string, limit, offset int) ([]PullRequest, error) {
+	return s.ListFiltered(ctx, repo, actor, ListFilter{State: state}, limit, offset)
+}
+
+func (s *Service) ListFiltered(ctx context.Context, repo repository.Repository, actor *identity.Actor, filter ListFilter, limit, offset int) ([]PullRequest, error) {
 	if _, err := s.repos.AuthorizeRead(ctx, repo, actor); err != nil {
 		return nil, err
 	}
@@ -873,9 +960,35 @@ func (s *Service) List(ctx context.Context, repo repository.Repository, actor *i
 	}
 	query := prSelect + ` WHERE repository_id = $1`
 	args := []any{repo.ID}
-	if state == "open" || state == "closed" || state == "merged" {
+	if filter.State == "open" || filter.State == "closed" || filter.State == "merged" {
 		query += fmt.Sprintf(" AND state = $%d", len(args)+1)
-		args = append(args, state)
+		args = append(args, filter.State)
+	}
+	if label := strings.TrimSpace(filter.Label); label != "" {
+		args = append(args, label)
+		query += fmt.Sprintf(` AND EXISTS (
+			SELECT 1 FROM pull_request_labels pl JOIN labels l ON l.id = pl.label_id
+			WHERE pl.pull_request_id = pull_requests.id AND (l.id::text = $%d OR lower(l.name) = lower($%d)))`, len(args), len(args))
+	}
+	if assignee := strings.TrimSpace(filter.Assignee); assignee != "" {
+		args = append(args, assignee)
+		query += fmt.Sprintf(` AND EXISTS (
+			SELECT 1 FROM pull_request_assignees pa WHERE pa.pull_request_id = pull_requests.id
+			AND (pa.actor_uri = $%d OR lower(pa.actor_uri) LIKE lower('%%/users/' || $%d)))`, len(args), len(args))
+	}
+	if author := strings.TrimSpace(filter.Author); author != "" {
+		args = append(args, author)
+		query += fmt.Sprintf(` AND (author_actor_uri = $%d OR lower(author_actor_uri) LIKE lower('%%/users/' || $%d))`, len(args), len(args))
+	}
+	if milestone := strings.TrimSpace(filter.Milestone); milestone != "" {
+		args = append(args, milestone)
+		query += fmt.Sprintf(` AND milestone_id IN (
+			SELECT id FROM milestones WHERE repository_id = $1
+			AND (id::text = $%d OR lower(title) = lower($%d) OR number::text = $%d))`, len(args), len(args), len(args))
+	}
+	if q := strings.TrimSpace(filter.Query); q != "" {
+		args = append(args, "%"+q+"%")
+		query += fmt.Sprintf(` AND (title ILIKE $%d OR body ILIKE $%d)`, len(args), len(args))
 	}
 	query += fmt.Sprintf(" ORDER BY updated_at DESC LIMIT $%d OFFSET $%d", len(args)+1, len(args)+2)
 	args = append(args, limit, offset)

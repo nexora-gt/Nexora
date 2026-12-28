@@ -267,3 +267,48 @@ func (s *Service) SendPasswordResetEmail(to, rawToken string) error {
 		"\r\n" + body
 	return smtp.SendMail(addr, auth, s.cfg.SMTPFrom, []string{to}, []byte(message))
 }
+
+// DeleteAccount soft-deletes a local actor after verifying its password. The
+// last active administrator cannot be deleted.
+func (s *Service) DeleteAccount(ctx context.Context, actorID, password, actorURI, ip string) error {
+	var passwordHash string
+	var isAdmin bool
+	err := s.db.Pool.QueryRow(ctx, `
+		SELECT u.password_hash, a.is_admin FROM users u JOIN actors a ON a.id = u.actor_id
+		WHERE u.actor_id = $1 AND a.deleted_at IS NULL`, actorID).Scan(&passwordHash, &isAdmin)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return storage.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	ok, err := VerifyPassword(password, passwordHash)
+	if err != nil || !ok {
+		return ErrInvalidCredentials
+	}
+	return storage.WithTx(ctx, s.db.Pool, func(tx pgx.Tx) error {
+		if isAdmin {
+			var admins int
+			if err := tx.QueryRow(ctx, `
+				SELECT count(*) FROM actors WHERE kind = 'local' AND is_admin AND deleted_at IS NULL`).Scan(&admins); err != nil {
+				return err
+			}
+			if admins <= 1 {
+				return fmt.Errorf("%w: cannot delete the last administrator", storage.ErrInvalidInput)
+			}
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE actors SET deleted_at = now(), updated_at = now() WHERE id = $1`, actorID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE actor_id = $1`, actorID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE api_tokens SET revoked_at = now() WHERE actor_id = $1 AND revoked_at IS NULL`, actorID); err != nil {
+			return err
+		}
+		return storage.Audit(ctx, tx, storage.AuditEntry{
+			ActorURI: actorURI, Action: "actor.delete", TargetType: "actor", TargetID: actorID, IPAddress: ip,
+		})
+	})
+}

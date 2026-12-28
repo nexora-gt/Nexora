@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, errorMessage } from './api'
 import { useAuth } from './auth'
-import { ErrorBanner, LoadingBlock, PageHeader, RepoCard } from './components'
+import { ErrorBanner, LoadingBlock, PageHeader, RepoCard, SuccessBanner } from './components'
 import { CreateRepoForm, type OrgMembership } from './pages'
 import type { Actor, Repository } from './types'
 
@@ -31,6 +31,12 @@ export function OrgPage() {
   const [role, setRole] = useState('member')
   const [memberError, setMemberError] = useState<string | null>(null)
   const [memberBusy, setMemberBusy] = useState(false)
+  const [editingOrg, setEditingOrg] = useState(false)
+  const [orgDisplayName, setOrgDisplayName] = useState('')
+  const [orgBio, setOrgBio] = useState('')
+  const [orgError, setOrgError] = useState<string | null>(null)
+  const [orgMessage, setOrgMessage] = useState<string | null>(null)
+  const [orgBusy, setOrgBusy] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -73,6 +79,36 @@ export function OrgPage() {
     }
   }
 
+  async function saveOrg(event: FormEvent) {
+    event.preventDefault()
+    setOrgBusy(true)
+    setOrgError(null)
+    setOrgMessage(null)
+    try {
+      await api.patch(`/api/v1/orgs/${encodeURIComponent(slug)}`, { displayName: orgDisplayName, bio: orgBio })
+      setEditingOrg(false)
+      setOrgMessage(t("Organization updated."))
+      await load()
+    } catch (err) {
+      setOrgError(errorMessage(err))
+    } finally {
+      setOrgBusy(false)
+    }
+  }
+
+  async function deleteOrg() {
+    if (!window.confirm(t('Delete organization "{slug}"? It must not own any repositories.', { slug }))) return
+    setOrgBusy(true)
+    setOrgError(null)
+    try {
+      await api.delete(`/api/v1/orgs/${encodeURIComponent(slug)}`)
+      navigate('/')
+    } catch (err) {
+      setOrgError(errorMessage(err))
+      setOrgBusy(false)
+    }
+  }
+
   async function removeMember(memberUsername: string) {
     setMemberBusy(true)
     setMemberError(null)
@@ -112,12 +148,43 @@ export function OrgPage() {
         }
         actions={
           canManage ? (
-            <button type="button" className="btn btn-primary" onClick={() => setShowCreateRepo((v) => !v)}>
-              {showCreateRepo ? t("Close") : t("New repository")}
-            </button>
+            <div className="button-row">
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setOrgDisplayName(org.actor.displayName || '')
+                  setOrgBio(org.actor.bio || '')
+                  setEditingOrg((v) => !v)
+                }}
+              >{editingOrg ? t("Cancel") : t("Edit organization")} </button>
+              {isOwner ? (
+                <button type="button" className="btn btn-danger" onClick={() => void deleteOrg()} disabled={orgBusy}>{t("Delete organization")} </button>
+              ) : null}
+              <button type="button" className="btn btn-primary" onClick={() => setShowCreateRepo((v) => !v)}>
+                {showCreateRepo ? t("Close") : t("New repository")}
+              </button>
+            </div>
           ) : null
         }
       />
+      <ErrorBanner message={orgError} />
+      <SuccessBanner message={orgMessage} />
+      {editingOrg && canManage ? (
+        <form className="card form-card" onSubmit={saveOrg}>
+          <label>
+            <span>{t("Display name")}</span>
+            <input value={orgDisplayName} onChange={(e) => setOrgDisplayName(e.target.value)} maxLength={100} />
+          </label>
+          <label>
+            <span>{t("Bio")}</span>
+            <textarea value={orgBio} onChange={(e) => setOrgBio(e.target.value)} rows={3} maxLength={1000} />
+          </label>
+          <div className="form-actions">
+            <button type="submit" className="btn btn-primary" disabled={orgBusy}>{orgBusy ? t("Saving…") : t("Save organization")} </button>
+          </div>
+        </form>
+      ) : null}
       {org.actor.bio ? <p className="muted">{org.actor.bio}</p> : null}
 
       {showCreateRepo && viewer && canManage ? (

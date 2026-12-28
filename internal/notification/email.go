@@ -28,6 +28,12 @@ func (s *Service) sendNotificationEmails(ctx context.Context, items []Notificati
 			if err := s.db.Pool.QueryRow(context.Background(), `SELECT COALESCE(email, '') FROM users WHERE actor_id = $1`, item.ActorID).Scan(&email); err != nil || strings.TrimSpace(email) == "" {
 				continue
 			}
+			var emailEnabled bool
+			if err := s.db.Pool.QueryRow(context.Background(), `
+				SELECT COALESCE((SELECT enabled FROM notification_preferences
+					WHERE actor_id = $1 AND category = 'email'), true)`, item.ActorID).Scan(&emailEnabled); err == nil && !emailEnabled {
+				continue
+			}
 			subject := "[Nexora] " + item.Title
 			body := "You have a new notification on Nexora.\n\n" +
 				item.Title + "\n" +

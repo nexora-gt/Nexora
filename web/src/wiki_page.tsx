@@ -34,6 +34,12 @@ export function WikiPage() {
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchResults, setSearchResults] = useState<WikiPage[] | null>(null)
+  const [revisions, setRevisions] = useState<Array<{ id: string; title: string; body: string; author: string; createdAt: string }>>([])
+  const [showRevisions, setShowRevisions] = useState(false)
+  const [selectedRevision, setSelectedRevision] = useState<{ id: string; title: string; body: string; author: string; createdAt: string } | null>(null)
+  const [diffText, setDiffText] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -87,6 +93,52 @@ export function WikiPage() {
     }
   }
 
+  async function searchWiki(event: FormEvent) {
+    event.preventDefault()
+    if (!searchQuery.trim()) {
+      setSearchResults(null)
+      return
+    }
+    setError(null)
+    try {
+      const data = await api.get<{ pages: WikiPage[] }>(
+        `/api/v1/repos/${encodeURIComponent(repo.owner.username)}/${encodeURIComponent(repo.name)}/wiki-search?q=${encodeURIComponent(searchQuery.trim())}`,
+      )
+      setSearchResults(data.pages || [])
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function toggleRevisions() {
+    if (!page) return
+    setError(null)
+    try {
+      const data = await api.get<{ revisions: Array<{ id: string; title: string; body: string; author: string; createdAt: string }> }>(
+        `${base}/${encodeURIComponent(page.slug)}/revisions`,
+      )
+      setRevisions(data.revisions || [])
+      setShowRevisions((v) => !v)
+      setSelectedRevision(null)
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function showRevisionDiff(rev: { id: string; title: string; body: string; author: string; createdAt: string }) {
+    setSelectedRevision(rev)
+    setDiffText(null)
+    if (!page) return
+    try {
+      const data = await api.get<{ diff: string }>(
+        `${base}/${encodeURIComponent(page.slug)}/revisions/${encodeURIComponent(rev.id)}/diff`,
+      )
+      setDiffText(data.diff)
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
   async function deletePage() {
     if (!page || !window.confirm(t('Delete wiki page "{title}"?', { title: page.title }))) return
     setBusy(true)
@@ -123,8 +175,69 @@ export function WikiPage() {
         {page && canWrite && !editing ? (
           <button type="button" className="btn btn-danger" onClick={() => void deletePage()} disabled={busy}>{t("Delete")} </button>
         ) : null}
+        {page ? (
+          <button type="button" className="btn" onClick={() => void toggleRevisions()}>
+            {showRevisions ? t("Hide history") : t("History")}
+          </button>
+        ) : null}
         <Link to={`/${repo.owner.username}/${repo.name}/wiki`} className="btn">{t("All pages")} </Link>
       </div>
+      <form className="inline-form" onSubmit={searchWiki}>
+        <input
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder={t("Search wiki pages…")}
+          aria-label={t("Search wiki pages")}
+        />
+        <button type="submit" className="btn btn-small">{t("Search")} </button>
+      </form>
+      {searchResults ? (
+        <section className="card">
+          <h2>{t("Search results")}</h2>
+          {searchResults.length === 0 ? (
+            <p className="muted">{t("No matching wiki pages.")}</p>
+          ) : (
+            <div className="search-list">
+              {searchResults.map((item) => (
+                <Link key={item.id} to={`/${repo.owner.username}/${repo.name}/wiki/${item.slug}`} className="search-result-row">
+                  <strong>{item.title}</strong> <span className="muted small">/{item.slug}</span>
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+      ) : null}
+      {showRevisions && page ? (
+        <section className="card">
+          <h2>{t("Revision history")}</h2>
+          {revisions.length === 0 ? (
+            <p className="muted">{t("No revisions recorded yet.")}</p>
+          ) : (
+            <div className="search-list">
+              {revisions.map((rev) => (
+                <button
+                  key={rev.id}
+                  type="button"
+                  className="search-result-row"
+                  onClick={() => void showRevisionDiff(rev)}
+                >
+                  <strong>{rev.title}</strong> <span className="muted small">{timeAgo(rev.createdAt)}</span>
+                  <div className="muted small"><ActorLink uri={rev.author} /></div>
+                </button>
+              ))}
+            </div>
+          )}
+          {selectedRevision ? (
+            <div className="card">
+              <h3>{selectedRevision.title} <span className="muted small">{timeAgo(selectedRevision.createdAt)}</span></h3>
+              {diffText !== null ? (
+                <pre className="code-block">{diffText || t("No changes from the previous revision.")}</pre>
+              ) : null}
+              <TextBlock text={selectedRevision.body} />
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       {editing && canWrite ? (
         <form className="card form-card" onSubmit={savePage}>

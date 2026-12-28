@@ -206,6 +206,27 @@ func toIncludesOrigin(to []string, origin string) bool {
 	return false
 }
 
+// AllowlistEnforced reports whether an instance allowlist is configured.
+func (s *Service) AllowlistEnforced(ctx context.Context) (bool, error) {
+	var count int
+	if err := s.db.Pool.QueryRow(ctx, `SELECT count(*) FROM instance_allowlist`).Scan(&count); err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
+// IsAllowlisted reports whether the origin's host is in the instance allowlist.
+func (s *Service) IsAllowlisted(ctx context.Context, origin string) (bool, error) {
+	u, err := url.Parse(normalizeOrigin(origin))
+	if err != nil || u.Host == "" {
+		return false, fmt.Errorf("invalid origin %q", origin)
+	}
+	var exists bool
+	err = s.db.Pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM instance_allowlist WHERE domain = $1)`, u.Host).Scan(&exists)
+	return exists, err
+}
+
 func (s *Service) hasRemoteGrantForRepo(ctx context.Context, repoURI string) (bool, error) {
 	var exists bool
 	err := s.db.Pool.QueryRow(ctx, `

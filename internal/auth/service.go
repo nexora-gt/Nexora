@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -24,6 +25,7 @@ type Service struct {
 	cfg     config.Config
 	keyring *identity.Keyring
 	actors  *identity.Store
+	mu      sync.RWMutex
 }
 
 func NewService(db *storage.DB, cfg config.Config, keyring *identity.Keyring, actors *identity.Store) *Service {
@@ -118,7 +120,7 @@ func (s *Service) Register(ctx context.Context, rawUsername, password, rawEmail 
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM actors WHERE kind = 'local'`).Scan(&localCount); err != nil {
 			return fmt.Errorf("count local actors: %w", err)
 		}
-		if localCount > 0 && !s.cfg.RegistrationEnabled {
+		if localCount > 0 && !s.registrationEnabled(ctx, tx) {
 			return ErrRegistrationDisabled
 		}
 		actor.IsAdmin = localCount == 0
@@ -455,4 +457,27 @@ func (s *Service) AuthenticateGit(ctx context.Context, username, secret string) 
 		return identity.Actor{}, ErrInvalidToken
 	}
 	return actor, nil
+}
+
+// SetRegistrationEnabled overrides the configured registration policy at
+// runtime (used by the instance settings admin API).
+func (s *Service) SetRegistrationEnabled(enabled bool) {
+	s.mu.Lock()
+	s.cfg.RegistrationEnabled = enabled
+	s.mu.Unlock()
+}
+
+// RegistrationEnabled reports the effective registration policy.
+func (s *Service) RegistrationEnabled() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cfg.RegistrationEnabled
+}
+
+func (s *Service) registrationEnabled(ctx context.Context, q storage.DBTX) bool {
+	var override *bool
+	if err := q.QueryRow(ctx, `SELECT registration_enabled FROM instance_settings WHERE id = 1`).Scan(&override); err == nil && override != nil {
+		return *override
+	}
+	return s.RegistrationEnabled()
 }

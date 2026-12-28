@@ -41,6 +41,11 @@ const activityTypes = [
   'pull_request.update',
   'pull_request.review',
   'pull_request.close',
+  'pull_request.reopen',
+  'pull_request.comment',
+  'pull_request.merge',
+  'repository.follow',
+  'repository.unfollow',
 ]
 
 export function FederationPage() {

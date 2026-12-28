@@ -353,8 +353,23 @@ func (s *Service) listComments(ctx context.Context, issueID string) ([]Comment, 
 	return comments, rows.Err()
 }
 
+// ListFilter narrows issue listings.
+type ListFilter struct {
+	State     string
+	Label     string
+	Assignee  string
+	Author    string
+	Milestone string
+	Query     string
+}
+
 // List returns issues for a repository.
 func (s *Service) List(ctx context.Context, repo repository.Repository, actor *identity.Actor, state string, limit, offset int) ([]Issue, error) {
+	return s.ListFiltered(ctx, repo, actor, ListFilter{State: state}, limit, offset)
+}
+
+// ListFiltered returns issues matching the supplied filters.
+func (s *Service) ListFiltered(ctx context.Context, repo repository.Repository, actor *identity.Actor, filter ListFilter, limit, offset int) ([]Issue, error) {
 	if _, err := s.repos.AuthorizeRead(ctx, repo, actor); err != nil {
 		return nil, err
 	}
@@ -366,9 +381,35 @@ func (s *Service) List(ctx context.Context, repo repository.Repository, actor *i
 	}
 	query := issueSelect + ` WHERE repository_id = $1 AND deleted_at IS NULL`
 	args := []any{repo.ID}
-	if state == "open" || state == "closed" {
+	if filter.State == "open" || filter.State == "closed" {
 		query += fmt.Sprintf(" AND state = $%d", len(args)+1)
-		args = append(args, state)
+		args = append(args, filter.State)
+	}
+	if label := strings.TrimSpace(filter.Label); label != "" {
+		args = append(args, label)
+		query += fmt.Sprintf(` AND EXISTS (
+			SELECT 1 FROM issue_labels il JOIN labels l ON l.id = il.label_id
+			WHERE il.issue_id = issues.id AND (l.id::text = $%d OR lower(l.name) = lower($%d)))`, len(args), len(args))
+	}
+	if assignee := strings.TrimSpace(filter.Assignee); assignee != "" {
+		args = append(args, assignee)
+		query += fmt.Sprintf(` AND EXISTS (
+			SELECT 1 FROM issue_assignees ia WHERE ia.issue_id = issues.id
+			AND (ia.actor_uri = $%d OR lower(ia.actor_uri) LIKE lower('%%/users/' || $%d)))`, len(args), len(args))
+	}
+	if author := strings.TrimSpace(filter.Author); author != "" {
+		args = append(args, author)
+		query += fmt.Sprintf(` AND (author_actor_uri = $%d OR lower(author_actor_uri) LIKE lower('%%/users/' || $%d))`, len(args), len(args))
+	}
+	if milestone := strings.TrimSpace(filter.Milestone); milestone != "" {
+		args = append(args, milestone)
+		query += fmt.Sprintf(` AND milestone_id IN (
+			SELECT id FROM milestones WHERE repository_id = $1
+			AND (id::text = $%d OR lower(title) = lower($%d) OR number::text = $%d))`, len(args), len(args), len(args))
+	}
+	if q := strings.TrimSpace(filter.Query); q != "" {
+		args = append(args, "%"+q+"%")
+		query += fmt.Sprintf(` AND (title ILIKE $%d OR body ILIKE $%d)`, len(args), len(args))
 	}
 	query += fmt.Sprintf(" ORDER BY updated_at DESC LIMIT $%d OFFSET $%d", len(args)+1, len(args)+2)
 	args = append(args, limit, offset)

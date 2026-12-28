@@ -78,6 +78,72 @@ func (s *Store) CreateOrganization(ctx context.Context, origin string, owner Act
 	return org, nil
 }
 
+// UpdateOrganization edits an organization's display name and bio.
+func (s *Store) UpdateOrganization(ctx context.Context, orgID, displayName, bio string, acting Actor, ip string) (Actor, error) {
+	displayName = strings.TrimSpace(displayName)
+	if displayName == "" {
+		displayName = strings.TrimSpace(acting.Username)
+	}
+	if len(displayName) > 100 {
+		return Actor{}, fmt.Errorf("%w: display name must be at most 100 characters", storage.ErrInvalidInput)
+	}
+	if len(bio) > 1000 {
+		return Actor{}, fmt.Errorf("%w: bio must be at most 1000 characters", storage.ErrInvalidInput)
+	}
+	err := storage.WithTx(ctx, s.db.Pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `
+			UPDATE actors SET display_name = $2, bio = $3, updated_at = now()
+			WHERE id = $1 AND kind = 'organization' AND deleted_at IS NULL`,
+			orgID, displayName, strings.TrimSpace(bio))
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return storage.ErrNotFound
+		}
+		return storage.Audit(ctx, tx, storage.AuditEntry{
+			ActorURI: acting.URI, Action: "organization.update", TargetType: "organization", TargetID: orgID,
+			Metadata: map[string]any{"displayName": displayName}, IPAddress: ip,
+		})
+	})
+	if err != nil {
+		return Actor{}, err
+	}
+	return s.GetActorByID(ctx, s.db.Pool, orgID)
+}
+
+// DeleteOrganization soft-deletes an organization. It refuses when the
+// organization still owns repositories.
+func (s *Store) DeleteOrganization(ctx context.Context, orgID string, acting Actor, ip string) error {
+	return storage.WithTx(ctx, s.db.Pool, func(tx pgx.Tx) error {
+		var repoCount int
+		if err := tx.QueryRow(ctx, `
+			SELECT count(*) FROM repositories
+			WHERE owner_actor_id = $1 AND deleted_at IS NULL`, orgID).Scan(&repoCount); err != nil {
+			return err
+		}
+		if repoCount > 0 {
+			return fmt.Errorf("%w: organization still owns %d repositories", storage.ErrConflict, repoCount)
+		}
+		tag, err := tx.Exec(ctx, `
+			UPDATE actors SET deleted_at = now(), updated_at = now()
+			WHERE id = $1 AND kind = 'organization' AND deleted_at IS NULL`, orgID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return storage.ErrNotFound
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM organization_members WHERE org_actor_id = $1`, orgID); err != nil {
+			return err
+		}
+		return storage.Audit(ctx, tx, storage.AuditEntry{
+			ActorURI: acting.URI, Action: "organization.delete", TargetType: "organization", TargetID: orgID,
+			IPAddress: ip,
+		})
+	})
+}
+
 func (s *Store) GetOrganizationBySlug(ctx context.Context, q storage.DBTX, domain, slug string) (Actor, error) {
 	a, err := scanActor(q.QueryRow(ctx, `SELECT `+actorColumns+`
 		FROM actors WHERE instance_domain = $1 AND username = $2 AND kind = 'organization' AND deleted_at IS NULL`,

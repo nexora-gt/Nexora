@@ -31,6 +31,7 @@ import {
   PullsPage,
   ReleasesPage,
   RepoBlobPage,
+  ComparePage,
   RepoLayout,
   RepoOverview,
   RepoSearchPage,
@@ -199,6 +200,7 @@ export default function App() {
           <Route path="blob/*" element={<RepoBlobPage />} />
           <Route path="search" element={<RepoSearchPage />} />
           <Route path="commit/:sha" element={<CommitPage />} />
+          <Route path="compare" element={<ComparePage />} />
           <Route path="issues" element={<IssuesPage />} />
           <Route path="issues/:number" element={<IssueDetailPage />} />
           <Route path="pulls" element={<PullsPage />} />

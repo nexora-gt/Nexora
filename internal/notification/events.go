@@ -184,6 +184,44 @@ func (s *Service) notify(ctx context.Context, target eventTarget) error {
 		}
 	}
 
+	// Respect per-user notification preferences.
+	prefs := map[string]bool{}
+	if prefRows, prefErr := s.db.Pool.Query(ctx, `
+		SELECT actor_id::text, category, enabled FROM notification_preferences`); prefErr == nil {
+		for prefRows.Next() {
+			var actorID, category string
+			var enabled bool
+			if scanErr := prefRows.Scan(&actorID, &category, &enabled); scanErr == nil {
+				prefs[actorID+":"+category] = enabled
+			}
+		}
+		prefRows.Close()
+	}
+	categoryFor := func(eventType string) string {
+		switch {
+		case eventType == "mention":
+			return "mentions"
+		case strings.HasPrefix(eventType, "issue."):
+			return "issues"
+		case eventType == "pull_request.review":
+			return "reviews"
+		case strings.HasPrefix(eventType, "pull_request."):
+			return "pull_requests"
+		default:
+			return ""
+		}
+	}
+	allowed := func(actorID, eventType string) bool {
+		category := categoryFor(eventType)
+		if category == "" {
+			return true
+		}
+		if enabled, ok := prefs[actorID+":"+category]; ok {
+			return enabled
+		}
+		return true
+	}
+
 	now := time.Now().UTC()
 	var items []Notification
 	newItem := func(actorID, typ string) Notification {
@@ -202,10 +240,16 @@ func (s *Service) notify(ctx context.Context, target eventTarget) error {
 		}
 	}
 	for id := range regular {
+		if !allowed(id, target.eventType) {
+			continue
+		}
 		items = append(items, newItem(id, target.eventType))
 	}
 	for id := range mentions {
 		if _, already := regular[id]; already {
+			continue
+		}
+		if !allowed(id, "mention") {
 			continue
 		}
 		items = append(items, newItem(id, "mention"))

@@ -58,6 +58,11 @@ func (s *Server) handleCreatePRComment(w http.ResponseWriter, r *http.Request) {
 		s.mapError(w, "create pull request comment", err)
 		return
 	}
+	if pr, getErr := s.prs.Get(r.Context(), repo, number, state.Actor); getErr == nil {
+		if err := s.fed.PublishPullComment(r.Context(), repo, pr, comment); err != nil {
+			s.logger.Error("publish pull_request.comment event failed", "pullRequest", pr.URI, "error", err)
+		}
+	}
 	writeJSON(w, http.StatusCreated, comment)
 }
 

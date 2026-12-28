@@ -121,6 +121,7 @@ export interface Review {
   body: string
   commitSha: string
   createdAt: string
+  dismissedAt?: string
 }
 
 export interface PullRequest {
@@ -153,6 +154,9 @@ export interface PullRequest {
   comments?: PRComment[]
   autoMerge?: boolean
   autoMergeMethod?: string
+  milestone?: Milestone
+  labels?: Label[]
+  assignees?: string[]
 }
 
 export interface Branch {
@@ -211,10 +215,20 @@ export interface FileDiff {
   deleted: number
 }
 
+export interface CommitSignature {
+  signed: boolean
+  verified: boolean
+  signer?: string
+  keyType?: string
+  status: string
+  message?: string
+}
+
 export interface CommitDetailResponse {
   commit: CommitDetail
   patch: string
   files: FileDiff[]
+  signature?: CommitSignature
 }
 
 export interface PullDiffResponse {

@@ -39,6 +39,12 @@ var allowedTypes = map[string]struct{}{
 	"pull_request.review":   {},
 	"pull_request.merge":    {},
 	"pull_request.close":    {},
+	"pull_request.reopen":   {},
+	"pull_request.comment":  {},
+	"release.create":        {},
+	"release.update":        {},
+	"release.publish":       {},
+	"release.delete":        {},
 }
 
 // Envelope is the NP/1 event/activity body.
@@ -227,7 +233,8 @@ func eventAuthorityOK(env *Envelope) bool {
 		return true
 	case strings.HasPrefix(env.Type, "issue."),
 		strings.HasPrefix(env.Type, "pull_request."),
-		strings.HasPrefix(env.Type, "repository."):
+		strings.HasPrefix(env.Type, "repository."),
+		strings.HasPrefix(env.Type, "release."):
 		return normalizeOrigin(objectOrigin) == normalizeOrigin(env.Origin)
 	case strings.HasPrefix(env.Type, "actor."):
 		return normalizeOrigin(env.Actor) == normalizeOrigin(env.Origin) &&

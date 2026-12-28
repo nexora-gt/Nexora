@@ -526,6 +526,72 @@ func (s *Service) pullOrigins(ctx context.Context, pr pullrequest.PullRequest) (
 	return origins, rows.Err()
 }
 
+// PublishActorEvent emits actor.create / actor.update / actor.delete to
+// instances that have interacted with the actor.
+func (s *Service) PublishActorEvent(ctx context.Context, eventType string, actor identity.Actor, extra map[string]any) error {
+	rows, err := s.db.Pool.Query(ctx, `
+		SELECT DISTINCT origin FROM (
+			SELECT origin FROM inbox_events WHERE actor_uri = $1
+			UNION
+			SELECT origin FROM remote_repository_grants WHERE actor_uri = $1
+		) origins`, actor.URI)
+	if err != nil {
+		return err
+	}
+	var targets []string
+	for rows.Next() {
+		var origin string
+		if err := rows.Scan(&origin); err != nil {
+			rows.Close()
+			return err
+		}
+		targets = append(targets, origin)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	payload := map[string]any{
+		"actor": map[string]any{
+			"id":          actor.ID,
+			"uri":         actor.URI,
+			"username":    actor.Username,
+			"displayName": actor.DisplayName,
+			"bio":         actor.Bio,
+			"avatarUrl":   actor.AvatarURL,
+		},
+		"updatedAt": actor.UpdatedAt.UTC().Format(time.RFC3339),
+	}
+	for key, value := range extra {
+		payload[key] = value
+	}
+	return s.publishEvent(ctx, "event", eventType, actor.URI, actor.URI, "public", payload, targets)
+}
+
+// PublishReleaseEvent emits release.* events to repository participants and
+// subscribers.
+func (s *Service) PublishReleaseEvent(ctx context.Context, eventType string, repo repository.Repository, releaseID, tagName, name, body string, draft, prerelease bool, actorURI string) error {
+	targets, err := s.eventTargetsForRepo(ctx, repo, nil)
+	if err != nil {
+		return err
+	}
+	payload := map[string]any{
+		"repository": repo.URI,
+		"release": map[string]any{
+			"id":         releaseID,
+			"tagName":    tagName,
+			"name":       name,
+			"body":       body,
+			"draft":      draft,
+			"prerelease": prerelease,
+		},
+	}
+	if actorURI == "" {
+		actorURI = repo.Owner.URI
+	}
+	return s.publishEvent(ctx, "event", eventType, actorURI, repo.URI, repo.Visibility, payload, targets)
+}
+
 // PublishRepositoryEvent emits repository.update / repository.delete to
 // followers (public) or active grant origins (private).
 func (s *Service) PublishRepositoryEvent(ctx context.Context, eventType string, repo repository.Repository, actorURI string, extra map[string]any) error {
@@ -636,6 +702,28 @@ func (s *Service) PublishPullEvent(ctx context.Context, eventType string, repo r
 		actorURI = pr.AuthorActorURI
 	}
 	return s.publishEvent(ctx, "event", eventType, actorURI, pr.URI, repo.Visibility, payload, targets)
+}
+
+// PublishPullComment emits an authoritative pull_request.comment event.
+func (s *Service) PublishPullComment(ctx context.Context, repo repository.Repository, pr pullrequest.PullRequest, comment pullrequest.PRComment) error {
+	origins, err := s.pullOrigins(ctx, pr)
+	if err != nil {
+		return err
+	}
+	targets, err := s.eventTargetsForRepo(ctx, repo, origins)
+	if err != nil {
+		return err
+	}
+	payload := map[string]any{
+		"body":        comment.Body,
+		"path":        comment.FilePath,
+		"line":        comment.Line,
+		"side":        comment.Side,
+		"commitSha":   comment.CommitSHA,
+		"comment":     comment,
+		"pullRequest": pr.URI,
+	}
+	return s.publishEvent(ctx, "event", "pull_request.comment", comment.Author, pr.URI, repo.Visibility, payload, targets)
 }
 
 // PublishPullReview emits an authoritative pull_request.review event.

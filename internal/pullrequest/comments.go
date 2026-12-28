@@ -81,6 +81,10 @@ func validatePRCommentBody(body string) (string, error) {
 }
 
 func (s *Service) CreateComment(ctx context.Context, repo repository.Repository, number int, actor *identity.Actor, body, filePath string, line *int, side, ip string) (PRComment, error) {
+	return s.createComment(ctx, repo, number, actor, body, filePath, line, side, "", ip)
+}
+
+func (s *Service) createComment(ctx context.Context, repo repository.Repository, number int, actor *identity.Actor, body, filePath string, line *int, side, originEventID, ip string) (PRComment, error) {
 	if actor == nil {
 		return PRComment{}, permission.ErrForbidden
 	}
@@ -130,11 +134,15 @@ func (s *Service) CreateComment(ctx context.Context, repo repository.Repository,
 		CreatedAt:     now,
 		UpdatedAt:     now,
 	}
+	var originEvent any
+	if originEventID != "" {
+		originEvent = originEventID
+	}
 	err = storage.WithTx(ctx, s.db.Pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO pull_request_comments (id, pull_request_id, author_actor_uri, author_actor_id, body, file_path, line, side, commit_sha, created_at, updated_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-			comment.ID, comment.PullRequestID, comment.Author, actor.ID, comment.Body, comment.FilePath, comment.Line, comment.Side, comment.CommitSHA, comment.CreatedAt, comment.UpdatedAt); err != nil {
+			INSERT INTO pull_request_comments (id, pull_request_id, author_actor_uri, author_actor_id, body, file_path, line, side, commit_sha, created_at, updated_at, origin_event_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+			comment.ID, comment.PullRequestID, comment.Author, actor.ID, comment.Body, comment.FilePath, comment.Line, comment.Side, comment.CommitSHA, comment.CreatedAt, comment.UpdatedAt, originEvent); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE pull_requests SET updated_at = now() WHERE id = $1`, pr.ID); err != nil {

@@ -69,6 +69,9 @@ type Server struct {
 	relayCancel        context.CancelFunc
 	relayState         relayRuntimeState
 	trustedProxies     []*net.IPNet
+	instanceMu         sync.RWMutex
+	instanceName       string
+	registrationOn     bool
 }
 
 func New(cfg config.Config, db *storage.DB, masterKey []byte, webFS fs.FS, logger *slog.Logger) (*Server, error) {
@@ -139,6 +142,11 @@ func NewWithKeyring(cfg config.Config, db *storage.DB, keyring *identity.Keyring
 		authLimiter:        newRequestLimiter(cfg.RateLimitBackend, db.Pool, cfg.AuthRateLimitPerMinute),
 		fedLimiter:         newRequestLimiter(cfg.RateLimitBackend, db.Pool, cfg.FederationRateLimitPerMinute),
 		trustedProxies:     parseTrustedProxies(cfg.TrustedProxies),
+		instanceName:       cfg.InstanceName,
+		registrationOn:     cfg.RegistrationEnabled,
+	}
+	if err := s.loadInstanceSettings(context.Background()); err != nil {
+		return nil, fmt.Errorf("load instance settings: %w", err)
 	}
 	s.registerRoutes()
 	fed.Start(context.Background())
@@ -166,6 +174,8 @@ func (s *Server) Close() {
 
 func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /healthz", s.handleHealthz)
+	s.mux.HandleFunc("GET /metrics", s.handleMetrics)
+	s.mux.HandleFunc("GET /api/v1/openapi.json", s.handleOpenAPI)
 	s.mux.HandleFunc("GET /.well-known/nexora", s.handleDiscovery)
 	s.mux.HandleFunc("GET /.well-known/webfinger", s.handleWebFinger)
 	s.mux.HandleFunc("GET /.well-known/nodeinfo", s.handleNodeInfo)
@@ -189,6 +199,9 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("DELETE /api/v1/admin/relay", s.handleAdminDisconnectRelay)
 	s.mux.HandleFunc("POST /api/v1/admin/relay/rotate-token", s.handleAdminRotateRelayToken)
 	s.mux.HandleFunc("POST /api/v1/user/keys/rotate", s.handleRotateActorKey)
+	s.mux.HandleFunc("GET /api/v1/admin/instance-allowlist", s.handleListInstanceAllowlist)
+	s.mux.HandleFunc("POST /api/v1/admin/instance-allowlist", s.handleCreateInstanceAllowlist)
+	s.mux.HandleFunc("DELETE /api/v1/admin/instance-allowlist/{domain}", s.handleDeleteInstanceAllowlist)
 	s.mux.HandleFunc("GET /api/v1/admin/instance-blocks", s.handleListInstanceBlocks)
 	s.mux.HandleFunc("POST /api/v1/admin/instance-blocks", s.handleCreateInstanceBlock)
 	s.mux.HandleFunc("DELETE /api/v1/admin/instance-blocks/{domain}", s.handleDeleteInstanceBlock)
@@ -198,6 +211,8 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/v1/admin/deliveries", s.handleAdminDeliveries)
 	s.mux.HandleFunc("POST /api/v1/admin/deliveries/{id}/retry", s.handleAdminRetryDelivery)
 	s.mux.HandleFunc("GET /api/v1/admin/stats", s.handleAdminStats)
+	s.mux.HandleFunc("GET /api/v1/admin/settings", s.handleGetInstanceSettings)
+	s.mux.HandleFunc("PATCH /api/v1/admin/settings", s.handleUpdateInstanceSettings)
 
 	// Auth and account
 	s.mux.HandleFunc("POST /api/v1/auth/register", s.handleRegister)
@@ -216,6 +231,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/v1/users/{username}", s.handleUserProfile)
 	s.mux.HandleFunc("PATCH /api/v1/user", s.handleUpdateProfile)
 	s.mux.HandleFunc("PATCH /api/v1/user/password", s.handleChangePassword)
+	s.mux.HandleFunc("DELETE /api/v1/user", s.handleDeleteAccount)
 	s.mux.HandleFunc("PUT /api/v1/user/email", s.handleSetEmail)
 	s.mux.HandleFunc("POST /api/v1/user/email/verification/request", s.handleRequestEmailVerification)
 	s.mux.HandleFunc("POST /api/v1/auth/email/verify", s.handleVerifyEmail)
@@ -241,15 +257,30 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/v1/snippets/{id}", s.handleGetSnippet)
 	s.mux.HandleFunc("PATCH /api/v1/snippets/{id}", s.handleUpdateSnippet)
 	s.mux.HandleFunc("DELETE /api/v1/snippets/{id}", s.handleDeleteSnippet)
+	s.mux.HandleFunc("GET /api/v1/snippets/{id}/comments", s.handleListSnippetComments)
+	s.mux.HandleFunc("POST /api/v1/snippets/{id}/comments", s.handleCreateSnippetComment)
+	s.mux.HandleFunc("PATCH /api/v1/snippets/{id}/comments/{commentId}", s.handleUpdateSnippetComment)
+	s.mux.HandleFunc("DELETE /api/v1/snippets/{id}/comments/{commentId}", s.handleDeleteSnippetComment)
+	s.mux.HandleFunc("GET /api/v1/snippets/{id}/revisions", s.handleListSnippetRevisions)
+	s.mux.HandleFunc("POST /api/v1/snippets/{id}/fork", s.handleForkSnippet)
 	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/wiki", s.handleListWiki)
 	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/wiki/{slug}", s.handleGetWiki)
 	s.mux.HandleFunc("PUT /api/v1/repos/{owner}/{repo}/wiki/{slug}", s.handlePutWiki)
 	s.mux.HandleFunc("DELETE /api/v1/repos/{owner}/{repo}/wiki/{slug}", s.handleDeleteWiki)
+	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/wiki/{slug}/revisions", s.handleListWikiRevisions)
+	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/wiki/{slug}/revisions/{revisionId}/diff", s.handleWikiRevisionDiff)
+	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/wiki-revisions/{revisionId}", s.handleGetWikiRevision)
+	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/wiki-search", s.handleSearchWiki)
+	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/lfs-locks", s.handleListLFSLocksAPI)
+	s.mux.HandleFunc("POST /api/v1/repos/{owner}/{repo}/lfs-locks", s.handleCreateLFSLockAPI)
+	s.mux.HandleFunc("DELETE /api/v1/repos/{owner}/{repo}/lfs-locks/{id}", s.handleUnlockLFSLockAPI)
 	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/deploy-keys", s.handleListDeployKeys)
 	s.mux.HandleFunc("POST /api/v1/repos/{owner}/{repo}/deploy-keys", s.handleCreateDeployKey)
 	s.mux.HandleFunc("DELETE /api/v1/repos/{owner}/{repo}/deploy-keys/{id}", s.handleDeleteDeployKey)
 
 	// Notifications
+	s.mux.HandleFunc("GET /api/v1/notifications/preferences", s.handleGetNotificationPreferences)
+	s.mux.HandleFunc("PUT /api/v1/notifications/preferences", s.handleSetNotificationPreferences)
 	s.mux.HandleFunc("GET /api/v1/notifications", s.handleListNotifications)
 	s.mux.HandleFunc("GET /api/v1/notifications/unread-count", s.handleUnreadNotificationCount)
 	s.mux.HandleFunc("POST /api/v1/notifications/read-all", s.handleMarkAllNotificationsRead)
@@ -259,6 +290,8 @@ func (s *Server) registerRoutes() {
 	// Organizations
 	s.mux.HandleFunc("POST /api/v1/orgs", s.handleCreateOrg)
 	s.mux.HandleFunc("GET /api/v1/orgs/{slug}", s.handleGetOrg)
+	s.mux.HandleFunc("PATCH /api/v1/orgs/{slug}", s.handleUpdateOrg)
+	s.mux.HandleFunc("DELETE /api/v1/orgs/{slug}", s.handleDeleteOrg)
 	s.mux.HandleFunc("GET /api/v1/orgs/{slug}/members", s.handleListOrgMembers)
 	s.mux.HandleFunc("POST /api/v1/orgs/{slug}/members", s.handleAddOrgMember)
 	s.mux.HandleFunc("DELETE /api/v1/orgs/{slug}/members/{username}", s.handleRemoveOrgMember)
@@ -302,6 +335,10 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/search/code", s.handleCodeSearch)
 	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/blob/blame", s.handleBlame)
 	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/file-history", s.handleFileHistory)
+	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/compare", s.handleCompare)
+	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/archive", s.handleArchiveDownload)
+	s.mux.HandleFunc("GET /sitemap.xml", s.handleSitemap)
+	s.mux.HandleFunc("GET /robots.txt", s.handleRobots)
 
 	// Issues
 	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/issues", s.handleListIssues)
@@ -309,7 +346,10 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/issues/{number}", s.handleGetIssue)
 	s.mux.HandleFunc("PATCH /api/v1/repos/{owner}/{repo}/issues/{number}", s.handleUpdateIssue)
 	s.mux.HandleFunc("DELETE /api/v1/repos/{owner}/{repo}/issues/{number}", s.handleDeleteIssue)
+	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/issues/{number}/comments", s.handleListIssueComments)
 	s.mux.HandleFunc("POST /api/v1/repos/{owner}/{repo}/issues/{number}/comments", s.handleAddComment)
+	s.mux.HandleFunc("PATCH /api/v1/repos/{owner}/{repo}/issues/{number}/comments/{id}", s.handleUpdateIssueComment)
+	s.mux.HandleFunc("DELETE /api/v1/repos/{owner}/{repo}/issues/{number}/comments/{id}", s.handleDeleteIssueComment)
 	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/labels", s.handleListLabels)
 	s.mux.HandleFunc("POST /api/v1/repos/{owner}/{repo}/labels", s.handleCreateLabel)
 	s.mux.HandleFunc("PATCH /api/v1/repos/{owner}/{repo}/labels/{id}", s.handleUpdateLabel)
@@ -321,9 +361,12 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/v1/repos/{owner}/{repo}/issues/{number}/milestone", s.handleSetIssueMilestone)
 	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/issue-templates", s.handleListTemplates)
 	s.mux.HandleFunc("POST /api/v1/repos/{owner}/{repo}/issue-templates", s.handleCreateTemplate)
+	s.mux.HandleFunc("PATCH /api/v1/repos/{owner}/{repo}/issue-templates/{id}", s.handleUpdateTemplate)
 	s.mux.HandleFunc("DELETE /api/v1/repos/{owner}/{repo}/issue-templates/{id}", s.handleDeleteTemplate)
 	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/milestones", s.handleListMilestones)
 	s.mux.HandleFunc("POST /api/v1/repos/{owner}/{repo}/milestones", s.handleCreateMilestone)
+	s.mux.HandleFunc("PATCH /api/v1/repos/{owner}/{repo}/milestones/{number}", s.handleUpdateMilestone)
+	s.mux.HandleFunc("DELETE /api/v1/repos/{owner}/{repo}/milestones/{number}", s.handleDeleteMilestone)
 	s.mux.HandleFunc("POST /api/v1/repos/{owner}/{repo}/milestones/{number}/state", s.handleMilestoneState)
 
 	// Releases
@@ -350,9 +393,18 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/pulls", s.handleListPulls)
 	s.mux.HandleFunc("POST /api/v1/repos/{owner}/{repo}/pulls", s.handleCreatePull)
 	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/pulls/{number}", s.handleGetPull)
+	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/pulls/{number}/reviews", s.handleListReviews)
 	s.mux.HandleFunc("POST /api/v1/repos/{owner}/{repo}/pulls/{number}/reviews", s.handleCreateReview)
+	s.mux.HandleFunc("PATCH /api/v1/repos/{owner}/{repo}/pulls/{number}", s.handleUpdatePull)
 	s.mux.HandleFunc("POST /api/v1/repos/{owner}/{repo}/pulls/{number}/close", s.handleClosePull)
+	s.mux.HandleFunc("POST /api/v1/repos/{owner}/{repo}/pulls/{number}/reopen", s.handleReopenPull)
 	s.mux.HandleFunc("POST /api/v1/repos/{owner}/{repo}/pulls/{number}/merge", s.handleMergePull)
+	s.mux.HandleFunc("POST /api/v1/repos/{owner}/{repo}/pulls/{number}/reviews/{reviewId}/dismiss", s.handleDismissReview)
+	s.mux.HandleFunc("PATCH /api/v1/repos/{owner}/{repo}/pulls/{number}/metadata", s.handleSetPullExtras)
+	s.mux.HandleFunc("POST /api/v1/repos/{owner}/{repo}/pulls/{number}/labels", s.handleAddPullLabel)
+	s.mux.HandleFunc("DELETE /api/v1/repos/{owner}/{repo}/pulls/{number}/labels/{labelId}", s.handleRemovePullLabel)
+	s.mux.HandleFunc("POST /api/v1/repos/{owner}/{repo}/pulls/{number}/assignees", s.handleAddPullAssignee)
+	s.mux.HandleFunc("DELETE /api/v1/repos/{owner}/{repo}/pulls/{number}/assignees/{username}", s.handleRemovePullAssignee)
 	s.mux.HandleFunc("POST /api/v1/repos/{owner}/{repo}/pulls/{number}/ready", s.handleMarkPullReady)
 	s.mux.HandleFunc("POST /api/v1/repos/{owner}/{repo}/pulls/{number}/auto-merge", s.handleSetAutoMerge)
 	s.mux.HandleFunc("GET /api/v1/repos/{owner}/{repo}/merge-queue", s.handleListMergeQueue)
@@ -509,7 +561,7 @@ func (s *Server) handleDiscovery(w http.ResponseWriter, r *http.Request) {
 	doc.Version = Version
 	origin := s.cfg.ExternalOrigin()
 	doc.Instance.Origin = origin
-	doc.Instance.Name = s.cfg.InstanceName
+	doc.Instance.Name = s.effectiveInstanceName()
 	currentKey := s.fed.InstanceKey()
 	doc.Instance.KeyID = currentKey.KeyID
 	doc.Instance.PublicKey.Algorithm = identity.KeyAlgorithmEd25519
@@ -571,7 +623,7 @@ func (s *Server) handleNodeInfo21(w http.ResponseWriter, r *http.Request) {
 		"software":          map[string]string{"name": "nexora", "version": Version},
 		"protocols":         []string{"nexora"},
 		"services":          map[string][]string{"inbound": {}, "outbound": {}},
-		"openRegistrations": s.cfg.RegistrationEnabled,
+		"openRegistrations": s.effectiveRegistrationEnabled(),
 		"usage": map[string]any{
 			"users": map[string]int{"total": users},
 		},

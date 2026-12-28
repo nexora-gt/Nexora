@@ -832,9 +832,22 @@ export function SettingsPage() {
   const [sessionError, setSessionError] = useState<string | null>(null)
   const [sessionMessage, setSessionMessage] = useState<string | null>(null)
   const [sessionBusy, setSessionBusy] = useState(false)
+  const [keyMessage, setKeyMessage] = useState<string | null>(null)
+  const [keyError, setKeyError] = useState<string | null>(null)
+  const [keyBusy, setKeyBusy] = useState(false)
+  const [notifPrefs, setNotifPrefs] = useState<Record<string, boolean>>({})
+  const [notifMessage, setNotifMessage] = useState<string | null>(null)
+  const [notifError, setNotifError] = useState<string | null>(null)
+  const [deletePassword, setDeletePassword] = useState('')
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
 
   useEffect(() => {
     if (actor) {
+      api
+        .get<{ preferences: Record<string, boolean> }>('/api/v1/notifications/preferences')
+        .then((data) => setNotifPrefs(data.preferences || {}))
+        .catch(() => undefined)
       setDisplayName(actor.displayName || actor.username)
       setBio(actor.bio || '')
       setAvatarUrl(actor.avatarUrl || '')
@@ -848,6 +861,52 @@ export function SettingsPage() {
         .catch(() => undefined)
     }
   }, [actor])
+
+  async function rotateActorKey() {
+    if (!window.confirm(t("Rotate your actor signing key? Previous keys are revoked for new activities."))) return
+    setKeyBusy(true)
+    setKeyError(null)
+    setKeyMessage(null)
+    try {
+      const data = await api.post<{ keyId: string }>('/api/v1/user/keys/rotate')
+      setKeyMessage(t('Actor key rotated. Active key: {keyId}', { keyId: data.keyId }))
+    } catch (err) {
+      setKeyError(errorMessage(err))
+    } finally {
+      setKeyBusy(false)
+    }
+  }
+
+  async function toggleNotificationPref(category: string, enabled: boolean) {
+    setNotifError(null)
+    setNotifMessage(null)
+    const next = { ...notifPrefs, [category]: enabled }
+    setNotifPrefs(next)
+    try {
+      const data = await api.put<{ preferences: Record<string, boolean> }>('/api/v1/notifications/preferences', {
+        preferences: { [category]: enabled },
+      })
+      setNotifPrefs(data.preferences || next)
+      setNotifMessage(t("Notification preferences saved."))
+    } catch (err) {
+      setNotifError(errorMessage(err))
+    }
+  }
+
+  async function deleteAccount(event: FormEvent) {
+    event.preventDefault()
+    if (!window.confirm(t("Delete your account? This cannot be undone."))) return
+    setDeleteBusy(true)
+    setDeleteError(null)
+    try {
+      await api.delete('/api/v1/user')
+      window.location.href = '/'
+    } catch (err) {
+      setDeleteError(errorMessage(err))
+    } finally {
+      setDeleteBusy(false)
+    }
+  }
 
   async function requestEmailVerification() {
     setVerifyBusy(true)
@@ -1280,6 +1339,33 @@ export function SettingsPage() {
       </section>
 
       <section className="card form-card">
+        <h2>{t("Signing key")}</h2>
+        <p className="muted">{t("Your actor key signs federation activities. Rotate it if you suspect it was compromised.")}</p>
+        <ErrorBanner message={keyError} />
+        <SuccessBanner message={keyMessage} />
+        <button type="button" className="btn" onClick={() => void rotateActorKey()} disabled={keyBusy}>
+          {keyBusy ? t("Rotating…") : t("Rotate actor key")}
+        </button>
+      </section>
+
+      <section className="card form-card">
+        <h2>{t("Notification preferences")}</h2>
+        <p className="muted">{t("Choose which notifications you want to receive.")}</p>
+        <ErrorBanner message={notifError} />
+        <SuccessBanner message={notifMessage} />
+        {['issues', 'pull_requests', 'reviews', 'mentions', 'email'].map((category) => (
+          <label key={category} className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={notifPrefs[category] !== false}
+              onChange={(e) => void toggleNotificationPref(category, e.target.checked)}
+            />
+            <span>{category}</span>
+          </label>
+        ))}
+      </section>
+
+      <section className="card form-card">
         <h2>{t("Personal access tokens")}</h2>
         <p className="muted">{t("Use a token as the password for Git over HTTPS or the REST API. Tokens are shown once.")} </p>
         <ErrorBanner message={tokenError} />
@@ -1574,6 +1660,25 @@ export function SettingsPage() {
           </div>
         )}
       </section>
+
+      <section className="card form-card danger-zone">
+        <h2>{t("Delete account")}</h2>
+        <p className="muted">{t("Soft-deletes your account and revokes sessions and tokens. The last administrator cannot be deleted.")}</p>
+        <ErrorBanner message={deleteError} />
+        <form className="inline-form" onSubmit={deleteAccount}>
+          <input
+            type="password"
+            value={deletePassword}
+            onChange={(e) => setDeletePassword(e.target.value)}
+            placeholder={t("Current password")}
+            required
+            aria-label={t("Current password")}
+          />
+          <button type="submit" className="btn btn-danger" disabled={deleteBusy}>
+            {deleteBusy ? t("Deleting…") : t("Delete account")}
+          </button>
+        </form>
+      </section>
     </div>
   )
 }
@@ -1584,6 +1689,8 @@ export function NotificationsPage() {
   const [items, setItems] = useState<Notification[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
   const [filter, setFilter] = useState<'all' | 'unread'>('all')
+  const [hasMoreNotifications, setHasMoreNotifications] = useState(false)
+  const [loadingMoreNotifications, setLoadingMoreNotifications] = useState(false)
   const [loadingNotifications, setLoadingNotifications] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -1592,11 +1699,15 @@ export function NotificationsPage() {
     setLoadingNotifications(true)
     setError(null)
     try {
-      const suffix = filter === 'unread' ? '?unread=1' : ''
+      const params = new URLSearchParams()
+      if (filter === 'unread') params.set('unread', '1')
+      params.set('limit', '30')
       const data = await api.get<{ notifications: Notification[]; unreadCount: number }>(
-        `/api/v1/notifications${suffix}`,
+        `/api/v1/notifications?${params.toString()}`,
       )
-      setItems(data.notifications || [])
+      const list = data.notifications || []
+      setItems(list)
+      setHasMoreNotifications(list.length === 30)
       setUnreadCount(data.unreadCount || 0)
     } catch (err) {
       setError(errorMessage(err))
@@ -1608,6 +1719,27 @@ export function NotificationsPage() {
   useEffect(() => {
     if (actor) void load()
   }, [actor, load])
+
+  async function loadMoreNotifications() {
+    setLoadingMoreNotifications(true)
+    try {
+      const params = new URLSearchParams()
+      if (filter === 'unread') params.set('unread', '1')
+      params.set('limit', '30')
+      params.set('offset', String(items.length))
+      const data = await api.get<{ notifications: Notification[]; unreadCount: number }>(
+        `/api/v1/notifications?${params.toString()}`,
+      )
+      const list = data.notifications || []
+      setItems((current) => [...current, ...list])
+      setHasMoreNotifications(list.length === 30)
+      setUnreadCount(data.unreadCount || 0)
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setLoadingMoreNotifications(false)
+    }
+  }
 
   if (loading) return <LoadingBlock />
   if (!actor) {
@@ -1779,6 +1911,13 @@ export function NotificationsPage() {
               </div>
             </article>
           ))}
+          {hasMoreNotifications ? (
+            <div className="form-actions">
+              <button type="button" className="btn" onClick={() => void loadMoreNotifications()} disabled={loadingMoreNotifications}>
+                {loadingMoreNotifications ? t("Loading…") : t("Load more")}
+              </button>
+            </div>
+          ) : null}
         </div>
       )}
     </div>

@@ -54,7 +54,7 @@ func (s *Server) handleGetOrg(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	repos, err := s.repos.ListOwnedByUsername(r.Context(), org.Username)
+	repos, err := s.repos.ListOwnedByUsernameForViewer(r.Context(), org.Username, state.Actor)
 	if err != nil {
 		s.writeInternalError(w, "list organization repositories", err)
 		return
@@ -189,6 +189,65 @@ func (s *Server) handleRemoveOrgMember(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.actors.RemoveOrganizationMember(r.Context(), org.ID, target, *state.Actor, clientIP(r)); err != nil {
 		s.mapError(w, "remove organization member", err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleUpdateOrg(w http.ResponseWriter, r *http.Request) {
+	state, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	org, ok := s.loadOrg(w, r)
+	if !ok {
+		return
+	}
+	callerRole, err := s.actors.GetOrganizationRole(r.Context(), s.db.Pool, org.ID, state.Actor.ID)
+	if err != nil {
+		s.writeInternalError(w, "get organization role", err)
+		return
+	}
+	if callerRole != "owner" && callerRole != "admin" {
+		writeError(w, http.StatusForbidden, "forbidden", "organization owner or admin permission required")
+		return
+	}
+	var input struct {
+		DisplayName string `json:"displayName"`
+		Bio         string `json:"bio"`
+	}
+	if err := decodeJSON(w, r, &input, 16<<10); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", "invalid request body")
+		return
+	}
+	updated, err := s.actors.UpdateOrganization(r.Context(), org.ID, input.DisplayName, input.Bio, *state.Actor, clientIP(r))
+	if err != nil {
+		s.mapError(w, "update organization", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"actor": actorDTO(updated)})
+}
+
+func (s *Server) handleDeleteOrg(w http.ResponseWriter, r *http.Request) {
+	state, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	org, ok := s.loadOrg(w, r)
+	if !ok {
+		return
+	}
+	callerRole, err := s.actors.GetOrganizationRole(r.Context(), s.db.Pool, org.ID, state.Actor.ID)
+	if err != nil {
+		s.writeInternalError(w, "get organization role", err)
+		return
+	}
+	if callerRole != "owner" {
+		writeError(w, http.StatusForbidden, "forbidden", "organization owner permission required")
+		return
+	}
+	if err := s.actors.DeleteOrganization(r.Context(), org.ID, *state.Actor, clientIP(r)); err != nil {
+		s.mapError(w, "delete organization", err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

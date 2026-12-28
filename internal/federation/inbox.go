@@ -65,6 +65,19 @@ func (s *Service) HandleInbox(ctx context.Context, r *http.Request) (int, error)
 	if blocked {
 		return 0, inboxError(http.StatusForbidden, "instance_blocked", "sending instance is blocked")
 	}
+	enforced, err := s.AllowlistEnforced(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if enforced {
+		allowed, allowErr := s.IsAllowlisted(ctx, signerOrigin)
+		if allowErr != nil {
+			return 0, allowErr
+		}
+		if !allowed {
+			return 0, inboxError(http.StatusForbidden, "instance_not_allowlisted", "sending instance is not on the allowlist")
+		}
+	}
 
 	nonce := strings.TrimSpace(r.Header.Get(signing.NonceHeader))
 	tag, err := s.db.Pool.Exec(ctx, `
@@ -183,6 +196,9 @@ func (s *Service) HandleInbox(ctx context.Context, r *http.Request) (int, error)
 		processErr = s.processActivity(ctx, &env, actor)
 	} else {
 		processErr = s.processEvent(ctx, &env)
+		if processErr == nil && (env.Type == "actor.create" || env.Type == "actor.update" || env.Type == "actor.delete") {
+			processErr = s.processActorEvent(ctx, &env)
+		}
 	}
 	if processErr != nil {
 		if ie, ok := asInboxError(processErr); ok {
@@ -377,8 +393,11 @@ func (s *Service) processActivity(ctx context.Context, env *Envelope, actor *ide
 			return err
 		}
 		var payload struct {
-			Title string `json:"title"`
-			Body  string `json:"body"`
+			Title     string          `json:"title"`
+			Body      string          `json:"body"`
+			Labels    *[]string       `json:"labels"`
+			Assignees *[]string       `json:"assignees"`
+			Milestone json.RawMessage `json:"milestone"`
 		}
 		if err := decodePayload(env, &payload); err != nil {
 			return err
@@ -386,6 +405,32 @@ func (s *Service) processActivity(ctx context.Context, env *Envelope, actor *ide
 		created, err := s.issues.CreateFederated(ctx, repo, actor, payload.Title, payload.Body, env.ID, env.Origin)
 		if err != nil {
 			return mapInboxError(err)
+		}
+		extras := issue.ExtrasInput{}
+		hasExtras := false
+		if payload.Labels != nil {
+			extras.Labels = payload.Labels
+			hasExtras = true
+		}
+		if payload.Assignees != nil {
+			extras.Assignees = payload.Assignees
+			hasExtras = true
+		}
+		if len(payload.Milestone) > 0 && string(bytes.TrimSpace(payload.Milestone)) != "null" {
+			var title string
+			if err := json.Unmarshal(payload.Milestone, &title); err != nil {
+				return inboxError(http.StatusUnprocessableEntity, "invalid_payload", "milestone must be a title string or null")
+			}
+			extras.MilestoneSet = true
+			extras.Milestone = &title
+			hasExtras = true
+		}
+		if hasExtras {
+			updated, err := s.issues.SetExtras(ctx, repo, created.Number, actor, extras, env.Origin)
+			if err != nil {
+				return mapInboxError(err)
+			}
+			created = updated
 		}
 		if err := s.PublishIssueEvent(ctx, "issue.create", repo, created, actor.URI); err != nil {
 			return err
@@ -678,9 +723,109 @@ func (s *Service) processActivity(ctx context.Context, env *Envelope, actor *ide
 		}
 		return nil
 
+	case "pull_request.reopen":
+		repo, number, err := s.localPullTarget(ctx, env.Object)
+		if err != nil {
+			return err
+		}
+		if err := s.requireInteractiveAccess(ctx, repo, actor, permission.RoleRead); err != nil {
+			return err
+		}
+		pr, err := s.prs.Get(ctx, repo, number, actor)
+		if err != nil {
+			return mapInboxError(err)
+		}
+		if pr.AuthorActorURI != actor.URI {
+			return inboxError(http.StatusForbidden, "forbidden", "only the pull request author may reopen it remotely")
+		}
+		reopened, err := s.prs.Reopen(ctx, repo, number, actor, env.Origin)
+		if err != nil {
+			return mapInboxError(err)
+		}
+		if err := s.PublishPullEvent(ctx, "pull_request.reopen", repo, reopened, actor.URI); err != nil {
+			return err
+		}
+		return nil
+
+	case "pull_request.comment":
+		repo, number, err := s.localPullTarget(ctx, env.Object)
+		if err != nil {
+			return err
+		}
+		if err := s.requireInteractiveAccess(ctx, repo, actor, permission.RoleRead); err != nil {
+			return err
+		}
+		var payload struct {
+			Body string `json:"body"`
+			Path string `json:"path"`
+			Line *int   `json:"line"`
+			Side string `json:"side"`
+		}
+		if err := decodePayload(env, &payload); err != nil {
+			return err
+		}
+		comment, err := s.prs.CreateCommentFederated(ctx, repo, number, actor, payload.Body, payload.Path, payload.Line, payload.Side, env.ID, env.Origin)
+		if err != nil {
+			return mapInboxError(err)
+		}
+		pr, err := s.prs.Get(ctx, repo, number, actor)
+		if err != nil {
+			return mapInboxError(err)
+		}
+		if err := s.PublishPullComment(ctx, repo, pr, comment); err != nil {
+			return err
+		}
+		return nil
+
 	case "pull_request.merge":
-		return inboxError(http.StatusUnprocessableEntity, "unsupported_activity", fmt.Sprintf("activity %s is not supported for remote actors", env.Type))
+		repo, number, err := s.localPullTarget(ctx, env.Object)
+		if err != nil {
+			return err
+		}
+		if err := s.requireInteractiveAccess(ctx, repo, actor, permission.RoleWrite); err != nil {
+			return err
+		}
+		var payload struct {
+			Method string `json:"method"`
+		}
+		if err := decodePayload(env, &payload); err != nil {
+			return err
+		}
+		merged, err := s.prs.Merge(ctx, repo, number, actor, payload.Method, env.Origin)
+		if err != nil {
+			return mapInboxError(err)
+		}
+		if err := s.PublishPullEvent(ctx, "pull_request.merge", repo, merged, actor.URI); err != nil {
+			return err
+		}
+		return nil
 	default:
 		return inboxError(http.StatusUnprocessableEntity, "unsupported_activity", fmt.Sprintf("activity %s is not supported", env.Type))
 	}
+}
+
+// processActorEvent caches remote actor profile updates and deletions.
+func (s *Service) processActorEvent(ctx context.Context, env *Envelope) error {
+	if env.Type == "actor.delete" {
+		_, err := s.db.Pool.Exec(ctx, `
+			UPDATE actors SET deleted_at = now(), updated_at = now()
+			WHERE uri = $1 AND kind = 'remote' AND deleted_at IS NULL`, env.Object)
+		return err
+	}
+	var payload struct {
+		Actor struct {
+			DisplayName string `json:"displayName"`
+			Bio         string `json:"bio"`
+			AvatarURL   string `json:"avatarUrl"`
+		} `json:"actor"`
+	}
+	if err := decodePayload(env, &payload); err != nil {
+		return err
+	}
+	_, err := s.db.Pool.Exec(ctx, `
+		UPDATE actors
+		SET display_name = $2, bio = $3, avatar_url = $4, updated_at = now()
+		WHERE uri = $1 AND kind = 'remote'`,
+		env.Object, payload.Actor.DisplayName, payload.Actor.Bio, payload.Actor.AvatarURL)
+	return err
 }

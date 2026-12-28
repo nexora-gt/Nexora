@@ -239,6 +239,28 @@ func (s *Service) ListOwnedByUsername(ctx context.Context, username string) ([]R
 	return s.scanRepositories(rows)
 }
 
+// ListOwnedByUsernameForViewer returns public repositories plus private
+// repositories the viewer can read (owner, organization member, or explicit
+// repository member).
+func (s *Service) ListOwnedByUsernameForViewer(ctx context.Context, username string, viewer *identity.Actor) ([]Repository, error) {
+	if viewer == nil {
+		return s.ListOwnedByUsername(ctx, username)
+	}
+	rows, err := s.db.Pool.Query(ctx, repoSelect+`
+		WHERE a.username = $1 AND a.instance_domain = $2
+		  AND r.deleted_at IS NULL
+		  AND (r.visibility = 'public'
+		       OR r.owner_actor_id = $3
+		       OR EXISTS (SELECT 1 FROM repository_members m WHERE m.repository_id = r.id AND m.actor_id = $3)
+		       OR r.owner_actor_id IN (SELECT org_actor_id FROM organization_members WHERE actor_id = $3))
+		ORDER BY r.updated_at DESC`, strings.ToLower(username), s.cfg.Domain(), viewer.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return s.scanRepositories(rows)
+}
+
 func (s *Service) scanRepositories(rows pgx.Rows) ([]Repository, error) {
 	origin := s.cfg.ExternalOrigin()
 	repos := make([]Repository, 0)
@@ -357,6 +379,8 @@ type UpdateInput struct {
 	AcceptRemoteContributions *bool     `json:"acceptRemoteContributions"`
 	Topics                    *[]string `json:"topics"`
 	Archived                  *bool     `json:"archived"`
+	Name                      *string   `json:"name"`
+	Owner                     *string   `json:"owner"`
 }
 
 func (s *Service) Update(ctx context.Context, actor identity.Actor, repo Repository, input UpdateInput, ip string) (Repository, error) {
@@ -372,6 +396,38 @@ func (s *Service) Update(ctx context.Context, actor identity.Actor, repo Reposit
 	topics := repo.Topics
 	if topics == nil {
 		topics = []string{}
+	}
+	name := repo.Name
+	owner := repo.Owner
+	if input.Name != nil {
+		normalized, err := identity.NormalizeRepositoryName(*input.Name)
+		if err != nil {
+			return Repository{}, fmt.Errorf("%w: %v", storage.ErrInvalidInput, err)
+		}
+		name = normalized
+	}
+	if input.Owner != nil && strings.TrimSpace(*input.Owner) != "" {
+		ownerSlug := strings.ToLower(strings.TrimSpace(*input.Owner))
+		if ownerSlug != repo.Owner.Username {
+			var target identity.Actor
+			var err error
+			if ownerSlug == strings.ToLower(actor.Username) {
+				target = actor
+			} else {
+				target, err = s.actors.GetOrganizationBySlug(ctx, s.db.Pool, s.cfg.Domain(), ownerSlug)
+				if err != nil {
+					return Repository{}, fmt.Errorf("%w: target owner must be you or an organization you administer", storage.ErrInvalidInput)
+				}
+				role, roleErr := s.actors.GetOrganizationRole(ctx, s.db.Pool, target.ID, actor.ID)
+				if roleErr != nil {
+					return Repository{}, roleErr
+				}
+				if role != "owner" && role != "admin" {
+					return Repository{}, permission.ErrForbidden
+				}
+			}
+			owner = target
+		}
 	}
 
 	if input.Description != nil {
@@ -425,15 +481,36 @@ func (s *Service) Update(ctx context.Context, actor identity.Actor, repo Reposit
 		}
 	}
 
+	newURI := identity.RepositoryURI(s.cfg.ExternalOrigin(), owner.Username, name)
+	renamed := newURI != repo.URI
 	err := storage.WithTx(ctx, s.db.Pool, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `
 			UPDATE repositories
 			SET description = $2, homepage_url = $3, visibility = $4, default_branch = $5,
-			    accept_remote_contributions = $6, archived = $7, updated_at = now()
+			    accept_remote_contributions = $6, archived = $7, name = $8, owner_actor_id = $9,
+			    uri = $10, updated_at = now()
 			WHERE id = $1 AND deleted_at IS NULL`,
-			repo.ID, description, homepageURL, visibility, defaultBranch, acceptRemote, archived)
+			repo.ID, description, homepageURL, visibility, defaultBranch, acceptRemote, archived, name, owner.ID, newURI)
 		if err != nil {
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+				return storage.ErrConflict
+			}
 			return err
+		}
+		if renamed {
+			oldPrefix := repo.URI + "/"
+			newPrefix := newURI + "/"
+			if _, err := tx.Exec(ctx, `
+				UPDATE issues SET uri = $2 || substr(uri, $3::int)
+				WHERE repository_id = $1 AND uri LIKE $4`, repo.ID, newPrefix, len(oldPrefix)+1, oldPrefix+"%"); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `
+				UPDATE pull_requests SET uri = $2 || substr(uri, $3::int)
+				WHERE repository_id = $1 AND uri LIKE $4`, repo.ID, newPrefix, len(oldPrefix)+1, oldPrefix+"%"); err != nil {
+				return err
+			}
 		}
 		if input.Topics != nil {
 			if _, err := tx.Exec(ctx, `DELETE FROM repository_topics WHERE repository_id = $1`, repo.ID); err != nil {
@@ -476,6 +553,11 @@ func (s *Service) Update(ctx context.Context, actor identity.Actor, repo Reposit
 	repo.AcceptRemoteContributions = acceptRemote
 	repo.Topics = topics
 	repo.Archived = archived
+	repo.Name = name
+	repo.Owner = owner
+	repo.OwnerActorID = owner.ID
+	repo.URI = newURI
+	repo.CloneURL = identity.RepositoryCloneURL(s.cfg.ExternalOrigin(), owner.Username, name)
 	repo.UpdatedAt = time.Now().UTC()
 	return repo, nil
 }

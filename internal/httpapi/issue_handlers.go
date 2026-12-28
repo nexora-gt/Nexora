@@ -42,7 +42,15 @@ func (s *Server) handleListIssues(w http.ResponseWriter, r *http.Request) {
 	}
 	limit := parsePositiveInt(r.URL.Query().Get("limit"), 30, 100)
 	offset := parseNonNegativeInt(r.URL.Query().Get("offset"), 0)
-	issues, err := s.issues.List(r.Context(), repo, state.Actor, r.URL.Query().Get("state"), limit, offset)
+	query := r.URL.Query()
+	issues, err := s.issues.ListFiltered(r.Context(), repo, state.Actor, issue.ListFilter{
+		State:     query.Get("state"),
+		Label:     query.Get("label"),
+		Assignee:  query.Get("assignee"),
+		Author:    query.Get("author"),
+		Milestone: query.Get("milestone"),
+		Query:     query.Get("q"),
+	}, limit, offset)
 	if err != nil {
 		s.mapError(w, "list issues", err)
 		return

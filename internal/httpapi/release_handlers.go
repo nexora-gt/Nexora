@@ -51,6 +51,9 @@ func (s *Server) handleCreateRelease(w http.ResponseWriter, r *http.Request) {
 		s.mapError(w, "create release", err)
 		return
 	}
+	if err := s.fed.PublishReleaseEvent(r.Context(), "release.create", repo, created.ID, created.TagName, created.Name, created.Body, created.Draft, created.Prerelease, state.Actor.URI); err != nil {
+		s.logger.Error("publish release.create event failed", "release", created.ID, "error", err)
+	}
 	writeJSON(w, http.StatusCreated, created)
 }
 
@@ -90,6 +93,13 @@ func (s *Server) handleUpdateRelease(w http.ResponseWriter, r *http.Request) {
 		s.mapError(w, "update release", err)
 		return
 	}
+	eventType := "release.update"
+	if updated.Draft == false && input.Draft != nil && *input.Draft == false {
+		eventType = "release.publish"
+	}
+	if err := s.fed.PublishReleaseEvent(r.Context(), eventType, repo, updated.ID, updated.TagName, updated.Name, updated.Body, updated.Draft, updated.Prerelease, state.Actor.URI); err != nil {
+		s.logger.Error("publish release event failed", "release", updated.ID, "error", err)
+	}
 	writeJSON(w, http.StatusOK, updated)
 }
 
@@ -102,9 +112,15 @@ func (s *Server) handleDeleteRelease(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	existing, getErr := s.releases.Get(r.Context(), repo, r.PathValue("id"), state.Actor)
 	if err := s.releases.Delete(r.Context(), repo, r.PathValue("id"), state.Actor, clientIP(r)); err != nil {
 		s.mapError(w, "delete release", err)
 		return
+	}
+	if getErr == nil {
+		if err := s.fed.PublishReleaseEvent(r.Context(), "release.delete", repo, existing.ID, existing.TagName, existing.Name, existing.Body, existing.Draft, existing.Prerelease, state.Actor.URI); err != nil {
+			s.logger.Error("publish release.delete event failed", "release", existing.ID, "error", err)
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

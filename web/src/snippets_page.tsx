@@ -12,8 +12,27 @@ interface Snippet {
   filename: string
   content: string
   visibility: 'public' | 'private'
+  forkedFromId?: string
   createdAt: string
   updatedAt: string
+}
+
+interface SnippetComment {
+  id: string
+  snippetId: string
+  author: string
+  body: string
+  createdAt: string
+}
+
+interface SnippetRevision {
+  id: string
+  title: string
+  filename: string
+  content: string
+  visibility: string
+  author: string
+  createdAt: string
 }
 
 export function SnippetsPage() {
@@ -29,6 +48,13 @@ export function SnippetsPage() {
   const [busy, setBusy] = useState(false)
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [openComments, setOpenComments] = useState<string | null>(null)
+  const [comments, setComments] = useState<SnippetComment[]>([])
+  const [commentBody, setCommentBody] = useState('')
+  const [openRevisions, setOpenRevisions] = useState<string | null>(null)
+  const [revisions, setRevisions] = useState<SnippetRevision[]>([])
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null)
+  const [editCommentBody, setEditCommentBody] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -70,6 +96,89 @@ export function SnippetsPage() {
       setError(errorMessage(err))
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function toggleComments(snippetId: string) {
+    if (openComments === snippetId) {
+      setOpenComments(null)
+      return
+    }
+    setError(null)
+    try {
+      const data = await api.get<{ comments: SnippetComment[] }>(`/api/v1/snippets/${encodeURIComponent(snippetId)}/comments`)
+      setComments(data.comments || [])
+      setOpenComments(snippetId)
+      setCommentBody('')
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function addComment(event: FormEvent, snippetId: string) {
+    event.preventDefault()
+    setError(null)
+    try {
+      await api.post(`/api/v1/snippets/${encodeURIComponent(snippetId)}/comments`, { body: commentBody })
+      setCommentBody('')
+      const data = await api.get<{ comments: SnippetComment[] }>(`/api/v1/snippets/${encodeURIComponent(snippetId)}/comments`)
+      setComments(data.comments || [])
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function saveCommentEdit(event: FormEvent, snippetId: string, commentId: string) {
+    event.preventDefault()
+    setError(null)
+    try {
+      await api.patch(`/api/v1/snippets/${encodeURIComponent(snippetId)}/comments/${encodeURIComponent(commentId)}`, {
+        body: editCommentBody,
+      })
+      setEditingCommentId(null)
+      setEditCommentBody('')
+      const data = await api.get<{ comments: SnippetComment[] }>(`/api/v1/snippets/${encodeURIComponent(snippetId)}/comments`)
+      setComments(data.comments || [])
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function deleteComment(snippetId: string, commentId: string) {
+    setError(null)
+    try {
+      await api.delete(`/api/v1/snippets/${encodeURIComponent(snippetId)}/comments/${encodeURIComponent(commentId)}`)
+      const data = await api.get<{ comments: SnippetComment[] }>(`/api/v1/snippets/${encodeURIComponent(snippetId)}/comments`)
+      setComments(data.comments || [])
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function toggleRevisions(snippetId: string) {
+    if (openRevisions === snippetId) {
+      setOpenRevisions(null)
+      return
+    }
+    setError(null)
+    try {
+      const data = await api.get<{ revisions: SnippetRevision[] }>(`/api/v1/snippets/${encodeURIComponent(snippetId)}/revisions`)
+      setRevisions(data.revisions || [])
+      setOpenRevisions(snippetId)
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function forkSnippet(snippetId: string) {
+    setError(null)
+    setMessage(null)
+    try {
+      await api.post(`/api/v1/snippets/${encodeURIComponent(snippetId)}/fork`)
+      setMessage(t("Snippet forked."))
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
     }
   }
 
@@ -187,6 +296,15 @@ export function SnippetsPage() {
                   </div>
                   <div className="button-row">
                     <CopyButton value={snippet.content} label={t("Copy code")} />
+                    <button type="button" className="btn btn-small" onClick={() => void toggleComments(snippet.id)}>
+                      {openComments === snippet.id ? t("Hide comments") : t("Comments")}
+                    </button>
+                    <button type="button" className="btn btn-small" onClick={() => void toggleRevisions(snippet.id)}>
+                      {openRevisions === snippet.id ? t("Hide history") : t("History")}
+                    </button>
+                    {actor ? (
+                      <button type="button" className="btn btn-small" onClick={() => void forkSnippet(snippet.id)}>{t("Fork")} </button>
+                    ) : null}
                     {canDelete ? (
                       <>
                         <button
@@ -210,6 +328,69 @@ export function SnippetsPage() {
                 <pre className="snippet-code">
                   <code>{snippet.content}</code>
                 </pre>
+                {openComments === snippet.id ? (
+                  <div className="card">
+                    <h3>{t("Comments")}</h3>
+                    {comments.length === 0 ? <p className="muted small">{t("No comments yet.")}</p> : (
+                      <div className="comment-list">
+                        {comments.map((comment) => (
+                          <article key={comment.id} className="comment-item">
+                            <div className="comment-head">
+                              <ActorLink uri={comment.author} />
+                              <span className="muted small">{timeAgo(comment.createdAt)}</span>
+                              {actor && (actor.uri === comment.author || actor.isAdmin) ? (
+                                <span className="button-row">
+                                  <button
+                                    type="button"
+                                    className="btn btn-small"
+                                    onClick={() => {
+                                      setEditingCommentId(comment.id)
+                                      setEditCommentBody(comment.body)
+                                    }}
+                                  >{t("Edit")} </button>
+                                  <button type="button" className="btn btn-small btn-danger" onClick={() => void deleteComment(snippet.id, comment.id)}>{t("Delete")} </button>
+                                </span>
+                              ) : null}
+                            </div>
+                            {editingCommentId === comment.id ? (
+                              <form className="inline-form" onSubmit={(event) => void saveCommentEdit(event, snippet.id, comment.id)}>
+                                <input value={editCommentBody} onChange={(e) => setEditCommentBody(e.target.value)} required />
+                                <button type="submit" className="btn btn-small btn-primary">{t("Save")} </button>
+                                <button type="button" className="btn btn-small" onClick={() => setEditingCommentId(null)}>{t("Cancel")} </button>
+                              </form>
+                            ) : (
+                              <p>{comment.body}</p>
+                            )}
+                          </article>
+                        ))}
+                      </div>
+                    )}
+                    {actor ? (
+                      <form className="inline-form" onSubmit={(event) => void addComment(event, snippet.id)}>
+                        <input value={commentBody} onChange={(e) => setCommentBody(e.target.value)} placeholder={t("Write a comment…")} required />
+                        <button type="submit" className="btn btn-small btn-primary">{t("Post comment")} </button>
+                      </form>
+                    ) : null}
+                  </div>
+                ) : null}
+                {openRevisions === snippet.id ? (
+                  <div className="card">
+                    <h3>{t("Revision history")}</h3>
+                    {revisions.length === 0 ? <p className="muted small">{t("No revisions recorded yet.")}</p> : (
+                      <ul className="commit-list">
+                        {revisions.map((rev) => (
+                          <li key={rev.id}>
+                            <strong>{rev.title}</strong> <span className="muted small">{timeAgo(rev.createdAt)}</span>
+                            <details>
+                              <summary>{t("Show content")}</summary>
+                              <pre className="snippet-code"><code>{rev.content}</code></pre>
+                            </details>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                ) : null}
               </article>
             )
           })}

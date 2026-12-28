@@ -76,6 +76,12 @@ interface AdminDelivery {
   deliveredAt?: string
 }
 
+interface AllowlistEntry {
+  domain: string
+  reason: string
+  createdAt: string
+}
+
 interface AuditEntry {
   id: string
   actor: string
@@ -106,6 +112,13 @@ export function AdminPage() {
   const [relayRegistrationToken, setRelayRegistrationToken] = useState('')
   const [relayExistingToken, setRelayExistingToken] = useState('')
   const [relayBusy, setRelayBusy] = useState(false)
+  const [allowlist, setAllowlist] = useState<AllowlistEntry[]>([])
+  const [allowDomain, setAllowDomain] = useState('')
+  const [allowReason, setAllowReason] = useState('')
+  const [auditAction, setAuditAction] = useState('')
+  const [instanceName, setInstanceName] = useState('')
+  const [registrationEnabled, setRegistrationEnabled] = useState(true)
+  const [settingsBusy, setSettingsBusy] = useState(false)
 
   const loadAll = useCallback(async () => {
     if (!actor?.isAdmin) {
@@ -116,27 +129,33 @@ export function AdminPage() {
     setError(null)
     try {
       const deliveryQuery = deliveryFilter === 'all' ? '' : `?status=${encodeURIComponent(deliveryFilter)}`
-      const [statsData, usersData, blocksData, deliveriesData, auditData, relayData] = await Promise.all([
+      const auditQuery = auditAction.trim() ? `&action=${encodeURIComponent(auditAction.trim())}` : ''
+      const [statsData, usersData, blocksData, allowData, deliveriesData, auditData, relayData, settingsData] = await Promise.all([
         api.get<AdminStats>('/api/v1/admin/stats'),
         api.get<{ users: AdminUser[] }>('/api/v1/admin/users'),
         api.get<{ blocks: InstanceBlock[] }>('/api/v1/admin/instance-blocks'),
+        api.get<{ entries: AllowlistEntry[] }>('/api/v1/admin/instance-allowlist'),
         api.get<{ deliveries: AdminDelivery[] }>(`/api/v1/admin/deliveries${deliveryQuery}`),
-        api.get<{ entries: AuditEntry[] }>('/api/v1/admin/audit?limit=100'),
+        api.get<{ entries: AuditEntry[] }>(`/api/v1/admin/audit?limit=100${auditQuery}`),
         api.get<RelayStatus>('/api/v1/admin/relay'),
+        api.get<{ instanceName: string; registrationEnabled: boolean }>('/api/v1/admin/settings'),
       ])
       setStats(statsData)
       setUsers(usersData.users || [])
       setBlocks(blocksData.blocks || [])
+      setAllowlist(allowData.entries || [])
       setDeliveries(deliveriesData.deliveries || [])
       setAudit(auditData.entries || [])
       setRelay(relayData)
       setRelayUrl((current) => current.trim() || relayData.relayUrl || '')
+      setInstanceName(settingsData.instanceName || '')
+      setRegistrationEnabled(Boolean(settingsData.registrationEnabled))
     } catch (err) {
       setError(errorMessage(err))
     } finally {
       setPageLoading(false)
     }
-  }, [actor, deliveryFilter])
+  }, [actor, deliveryFilter, auditAction])
 
   useEffect(() => {
     if (!loading) void loadAll()
@@ -307,6 +326,57 @@ export function AdminPage() {
       setBlockOrigin('')
       setBlockReason('')
       setMessage(t("Instance blocked."))
+      await loadAll()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function saveInstanceSettings(event: FormEvent) {
+    event.preventDefault()
+    setSettingsBusy(true)
+    setError(null)
+    setMessage(null)
+    try {
+      const data = await api.patch<{ instanceName: string; registrationEnabled: boolean }>('/api/v1/admin/settings', {
+        instanceName: instanceName.trim(),
+        registrationEnabled,
+      })
+      setInstanceName(data.instanceName)
+      setRegistrationEnabled(Boolean(data.registrationEnabled))
+      setMessage(t("Instance settings saved."))
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setSettingsBusy(false)
+    }
+  }
+
+  async function addAllowlist(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    setError(null)
+    setMessage(null)
+    try {
+      await api.post('/api/v1/admin/instance-allowlist', { domain: allowDomain.trim(), reason: allowReason.trim() })
+      setAllowDomain('')
+      setAllowReason('')
+      setMessage(t("Instance added to allowlist."))
+      await loadAll()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function removeAllowlist(domain: string) {
+    setBusy(true)
+    setError(null)
+    try {
+      await api.delete(`/api/v1/admin/instance-allowlist/${encodeURIComponent(domain)}`)
       await loadAll()
     } catch (err) {
       setError(errorMessage(err))
@@ -508,6 +578,58 @@ export function AdminPage() {
       </section>
 
       <section className="card form-card">
+        <h2>{t("Instance settings")}</h2>
+        <form className="form-stack" onSubmit={saveInstanceSettings}>
+          <label>
+            <span>{t("Instance name")}</span>
+            <input value={instanceName} onChange={(e) => setInstanceName(e.target.value)} maxLength={100} required />
+          </label>
+          <label className="checkbox-row">
+            <input type="checkbox" checked={registrationEnabled} onChange={(e) => setRegistrationEnabled(e.target.checked)} />
+            <span>{t("Allow new user registration")}</span>
+          </label>
+          <div className="form-actions">
+            <button type="submit" className="btn btn-primary" disabled={settingsBusy}>
+              {settingsBusy ? t("Saving…") : t("Save instance settings")}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section className="card form-card">
+        <h2>{t("Instance allowlist")}</h2>
+        <p className="muted small">{t("When the allowlist is non-empty, only listed instances may deliver federation requests.")}</p>
+        <form className="inline-form" onSubmit={addAllowlist}>
+          <input value={allowDomain} onChange={(e) => setAllowDomain(e.target.value)} placeholder="trusted.example" required />
+          <input value={allowReason} onChange={(e) => setAllowReason(e.target.value)} placeholder={t("Reason (optional)")} />
+          <button type="submit" className="btn btn-primary" disabled={busy}>{t("Allow instance")} </button>
+        </form>
+        {allowlist.length === 0 ? (
+          <p className="muted">{t("No allowlist entries. All non-blocked instances are accepted.")}</p>
+        ) : (
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr><th>{t("Domain")}</th><th>{t("Reason")}</th><th>{t("Added")}</th><th /></tr>
+              </thead>
+              <tbody>
+                {allowlist.map((entry) => (
+                  <tr key={entry.domain}>
+                    <td className="mono-wrap">{entry.domain}</td>
+                    <td>{entry.reason || '—'}</td>
+                    <td>{formatDate(entry.createdAt)}</td>
+                    <td>
+                      <button type="button" className="btn btn-small btn-danger" onClick={() => void removeAllowlist(entry.domain)} disabled={busy}>{t("Remove")} </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="card form-card">
         <div className="section-head">
           <h2>{t("Federation delivery queue")}</h2>
           <select value={deliveryFilter} onChange={(e) => setDeliveryFilter(e.target.value)} aria-label={t("Delivery status filter")}>
@@ -599,7 +721,24 @@ export function AdminPage() {
       </section>
 
       <section className="card form-card">
-        <h2>{t("Audit log")}</h2>
+        <div className="section-head">
+          <h2>{t("Audit log")}</h2>
+          <form
+            className="inline-form"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void loadAll()
+            }}
+          >
+            <input
+              value={auditAction}
+              onChange={(e) => setAuditAction(e.target.value)}
+              placeholder={t("Filter by action (e.g. repository.delete)")}
+              aria-label={t("Filter by action")}
+            />
+            <button type="submit" className="btn btn-small">{t("Filter")} </button>
+          </form>
+        </div>
         {audit.length === 0 ? (
           <p className="muted">{t("No audit entries yet.")}</p>
         ) : (

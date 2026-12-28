@@ -61,6 +61,9 @@ func (s *Server) handleCreateRepo(w http.ResponseWriter, r *http.Request) {
 	if owner.ID != state.Actor.ID {
 		repo.ViewerRole = "admin"
 	}
+	if err := s.fed.PublishRepositoryEvent(r.Context(), "repository.create", repo, state.Actor.URI, nil); err != nil {
+		s.logger.Error("publish repository.create event failed", "repository", repo.URI, "error", err)
+	}
 	writeJSON(w, http.StatusCreated, repo)
 }
 
@@ -519,7 +522,11 @@ func (s *Server) handleCommitDetail(w http.ResponseWriter, r *http.Request) {
 			files = diff
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"commit": commit, "patch": patch, "files": files})
+	signature, sigErr := bare.VerifyCommitSignature(r.Context(), commit.SHA)
+	if sigErr != nil {
+		signature = git.CommitSignature{Signed: false, Verified: false, Status: "unsigned"}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"commit": commit, "patch": patch, "files": files, "signature": signature})
 }
 
 func (s *Server) handleCodeSearch(w http.ResponseWriter, r *http.Request) {

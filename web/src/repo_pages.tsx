@@ -244,6 +244,7 @@ export function RepoLayout() {
           >{t("Code")} </NavLink>
           <NavLink to={`${base}/issues`} className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>{t("Issues")} </NavLink>
           <NavLink to={`${base}/pulls`} className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>{t("Pull requests")} </NavLink>
+          <NavLink to={`${base}/compare`} className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>{t("Compare")} </NavLink>
           <NavLink to={`${base}/releases`} className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>{t("Releases")} </NavLink>
           <NavLink to={`${base}/wiki`} className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>{t("Wiki")} </NavLink>
           {canAdmin ? (
@@ -737,6 +738,131 @@ export function RepoBlobPage() {
   )
 }
 
+export function ComparePage() {
+  const { repo } = useRepo()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const base = repoApi(repo.owner.username, repo.name)
+  const [branches, setBranches] = useState<Branch[]>([])
+  const [tags, setTags] = useState<Array<{ name: string }>>([])
+  const [baseRef, setBaseRef] = useState(searchParams.get('base') || repo.defaultBranch)
+  const [headRef, setHeadRef] = useState(searchParams.get('head') || '')
+  const [data, setData] = useState<{
+    base: string
+    head: string
+    baseSha: string
+    headSha: string
+    mergeBase: string
+    commits: CommitSummary[]
+    files: FileDiff[]
+    patch: string
+  } | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    api.get<{ branches: Branch[] }>(`${base}/branches`).then((d) => setBranches(d.branches || [])).catch(() => setBranches([]))
+    api.get<{ tags: Array<{ name: string }> }>(`${base}/tags`).then((d) => setTags(d.tags || [])).catch(() => setTags([]))
+  }, [base])
+
+  const runCompare = useCallback(async (from: string, to: string) => {
+    if (!from.trim() || !to.trim()) return
+    setLoading(true)
+    setError(null)
+    try {
+      const query = new URLSearchParams({ base: from.trim(), head: to.trim() })
+      const result = await api.get<typeof data>(`${base}/compare?${query.toString()}`)
+      setData(result)
+    } catch (err) {
+      setError(errorMessage(err))
+      setData(null)
+    } finally {
+      setLoading(false)
+    }
+  }, [base])
+
+  useEffect(() => {
+    const from = searchParams.get('base')
+    const to = searchParams.get('head')
+    if (from && to) {
+      setBaseRef(from)
+      setHeadRef(to)
+      void runCompare(from, to)
+    }
+  }, [searchParams, runCompare])
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    setSearchParams({ base: baseRef, head: headRef })
+  }
+
+  const options = [
+    ...branches.map((b) => b.name),
+    ...tags.map((t) => t.name),
+  ]
+
+  return (
+    <div>
+      <PageHeader title={t("Compare")} subtitle={t("Compare two branches, tags, or commits")} />
+      <form className="card form-card" onSubmit={submit}>
+        <div className="form-grid">
+          <label>
+            <span>{t("Base")}</span>
+            <input list="compare-refs" value={baseRef} onChange={(e) => setBaseRef(e.target.value)} required />
+          </label>
+          <label>
+            <span>{t("Head")}</span>
+            <input list="compare-refs" value={headRef} onChange={(e) => setHeadRef(e.target.value)} placeholder="feature/branch" required />
+          </label>
+        </div>
+        <datalist id="compare-refs">
+          {options.map((name) => <option key={name} value={name} />)}
+        </datalist>
+        <div className="form-actions">
+          <button type="submit" className="btn btn-primary" disabled={loading}>{loading ? t("Comparing…") : t("Compare")} </button>
+        </div>
+      </form>
+      <ErrorBanner message={error} />
+      {data ? (
+        <>
+          <section className="card">
+            <h2>{t("Commits (")}{data.commits.length})</h2>
+            {data.commits.length === 0 ? <p className="muted">{t("No commits.")}</p> : (
+              <ul className="commit-list">
+                {data.commits.map((commit) => (
+                  <li key={commit.sha}>
+                    <Link to={`/${repo.owner.username}/${repo.name}/commit/${commit.sha}`}><code>{shortSHA(commit.sha)}</code></Link>{' '}
+                    <span>{commit.subject}</span>
+                    <span className="muted small"> · {commit.authorName}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <section className="card">
+            <h2>{t("Files changed")}</h2>
+            {data.files.length === 0 ? <p className="muted">{t("No file changes.")}</p> : (
+              <ul className="file-list">
+                {data.files.map((file) => (
+                  <li key={file.path}>
+                    <span>{file.path}</span>
+                    <span className="diff-stat">
+                      <span className="plus">+{file.added}</span> <span className="minus">-{file.deleted}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <section className="card">
+            <h2>{t("Patch")}</h2>
+            <PatchView patch={data.patch} />
+          </section>
+        </>
+      ) : null}
+    </div>
+  )
+}
+
 export function RepoSearchPage() {
   const { repo } = useRepo()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -881,6 +1007,15 @@ export function CommitPage() {
               )}
             </dd>
           </div>
+          {data.signature ? (
+            <div>
+              <dt>{t("Signature")}</dt>
+              <dd>
+                <span className="badge">{data.signature.status}</span>
+                {data.signature.signer ? <span className="muted small"> · {data.signature.signer}</span> : null}
+              </dd>
+            </div>
+          ) : null}
         </dl>
       </section>
       {files.length > 0 ? (
@@ -921,20 +1056,64 @@ export function IssuesPage() {
   const [templates, setTemplates] = useState<IssueTemplate[]>([])
   const [selectedTemplate, setSelectedTemplate] = useState('')
   const [busy, setBusy] = useState(false)
+  const [labelFilter, setLabelFilter] = useState('')
+  const [assigneeFilter, setAssigneeFilter] = useState('')
+  const [authorFilter, setAuthorFilter] = useState('')
+  const [milestoneFilter, setMilestoneFilter] = useState('')
+  const [textFilter, setTextFilter] = useState('')
+  const [labels, setLabels] = useState<Label[]>([])
+  const [milestones, setMilestones] = useState<Milestone[]>([])
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [hasMore, setHasMore] = useState(false)
+  const pageSize = 30
+
+  const buildIssueQuery = useCallback((offset: number) => {
+    const params = new URLSearchParams()
+    if (stateFilter !== 'all') params.set('state', stateFilter)
+    if (labelFilter) params.set('label', labelFilter)
+    if (assigneeFilter.trim()) params.set('assignee', assigneeFilter.trim())
+    if (authorFilter.trim()) params.set('author', authorFilter.trim())
+    if (milestoneFilter) params.set('milestone', milestoneFilter)
+    if (textFilter.trim()) params.set('q', textFilter.trim())
+    params.set('limit', String(pageSize))
+    if (offset > 0) params.set('offset', String(offset))
+    return `?${params.toString()}`
+  }, [stateFilter, labelFilter, assigneeFilter, authorFilter, milestoneFilter, textFilter])
 
   const load = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const query = stateFilter === 'all' ? '' : `?state=${stateFilter}`
-      const data = await api.get<{ issues: Issue[] }>(`${base}/issues${query}`)
-      setIssues(data.issues || [])
+      const data = await api.get<{ issues: Issue[] }>(`${base}/issues${buildIssueQuery(0)}`)
+      const list = data.issues || []
+      setIssues(list)
+      setHasMore(list.length === pageSize)
     } catch (err) {
       setError(errorMessage(err))
     } finally {
       setLoading(false)
     }
-  }, [base, stateFilter])
+  }, [base, buildIssueQuery])
+
+  async function loadMoreIssues() {
+    setLoadingMore(true)
+    setError(null)
+    try {
+      const data = await api.get<{ issues: Issue[] }>(`${base}/issues${buildIssueQuery(issues.length)}`)
+      const list = data.issues || []
+      setIssues((current) => [...current, ...list])
+      setHasMore(list.length === pageSize)
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setLoadingMore(false)
+    }
+  }
+
+  useEffect(() => {
+    api.get<{ labels: Label[] }>(`${base}/labels`).then((d) => setLabels(d.labels || [])).catch(() => setLabels([]))
+    api.get<{ milestones: Milestone[] }>(`${base}/milestones`).then((d) => setMilestones(d.milestones || [])).catch(() => setMilestones([]))
+  }, [base])
 
   useEffect(() => {
     void load()
@@ -1029,6 +1208,60 @@ export function IssuesPage() {
           </button>
         ))}
       </div>
+      <form
+        className="card form-card filter-form"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void load()
+        }}
+      >
+        <div className="form-grid">
+          <label>
+            <span>{t("Search")}</span>
+            <input value={textFilter} onChange={(e) => setTextFilter(e.target.value)} placeholder={t("Title or body…")} />
+          </label>
+          <label>
+            <span>{t("Label")}</span>
+            <select value={labelFilter} onChange={(e) => setLabelFilter(e.target.value)}>
+              <option value="">{t("Any label")}</option>
+              {labels.map((label) => (
+                <option key={label.id} value={label.name}>{label.name}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>{t("Assignee")}</span>
+            <input value={assigneeFilter} onChange={(e) => setAssigneeFilter(e.target.value)} placeholder="username" />
+          </label>
+          <label>
+            <span>{t("Author")}</span>
+            <input value={authorFilter} onChange={(e) => setAuthorFilter(e.target.value)} placeholder="username" />
+          </label>
+          <label>
+            <span>{t("Milestone")}</span>
+            <select value={milestoneFilter} onChange={(e) => setMilestoneFilter(e.target.value)}>
+              <option value="">{t("Any milestone")}</option>
+              {milestones.map((milestone) => (
+                <option key={milestone.id} value={milestone.title}>#{milestone.number} {milestone.title}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="form-actions">
+          <button type="submit" className="btn btn-small btn-primary">{t("Apply filters")} </button>
+          <button
+            type="button"
+            className="btn btn-small"
+            onClick={() => {
+              setLabelFilter('')
+              setAssigneeFilter('')
+              setAuthorFilter('')
+              setMilestoneFilter('')
+              setTextFilter('')
+            }}
+          >{t("Clear filters")} </button>
+        </div>
+      </form>
       {error && !showNew ? <ErrorBanner message={error} /> : null}
       {loading ? (
         <LoadingBlock />
@@ -1058,6 +1291,13 @@ export function IssuesPage() {
               </div>
             </article>
           ))}
+          {hasMore ? (
+            <div className="form-actions">
+              <button type="button" className="btn" onClick={() => void loadMoreIssues()} disabled={loadingMore}>
+                {loadingMore ? t("Loading…") : t("Load more")}
+              </button>
+            </div>
+          ) : null}
         </div>
       )}
     </div>
@@ -1079,6 +1319,11 @@ export function IssueDetailPage() {
   const [busy, setBusy] = useState(false)
   const [selectedLabel, setSelectedLabel] = useState('')
   const [assignee, setAssignee] = useState('')
+  const [editingIssue, setEditingIssue] = useState(false)
+  const [editTitle, setEditTitle] = useState('')
+  const [editBody, setEditBody] = useState('')
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null)
+  const [editCommentBody, setEditCommentBody] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -1126,6 +1371,64 @@ export function IssueDetailPage() {
     try {
       await api.post<IssueComment>(`${base}/issues/${number}/comments`, { body: commentBody })
       setCommentBody('')
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function saveIssueEdit(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      await api.patch<Issue>(`${base}/issues/${number}`, { title: editTitle, body: editBody })
+      setEditingIssue(false)
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function deleteIssue() {
+    if (!window.confirm(t('Delete issue #{number}?', { number: issue?.number || '' }))) return
+    setBusy(true)
+    setError(null)
+    try {
+      await api.delete(`${base}/issues/${number}`)
+      window.location.href = `/${repo.owner.username}/${repo.name}/issues`
+    } catch (err) {
+      setError(errorMessage(err))
+      setBusy(false)
+    }
+  }
+
+  async function saveCommentEdit(event: FormEvent, commentId: string) {
+    event.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      await api.patch(`${base}/issues/${number}/comments/${encodeURIComponent(commentId)}`, { body: editCommentBody })
+      setEditingCommentId(null)
+      setEditCommentBody('')
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function deleteComment(commentId: string) {
+    if (!window.confirm(t("Delete this comment?"))) return
+    setBusy(true)
+    setError(null)
+    try {
+      await api.delete(`${base}/issues/${number}/comments/${encodeURIComponent(commentId)}`)
       await load()
     } catch (err) {
       setError(errorMessage(err))
@@ -1235,9 +1538,22 @@ export function IssueDetailPage() {
         }
         actions={
           canEdit ? (
-            <button type="button" className={issue.state === 'open' ? 'btn btn-danger' : 'btn btn-primary'} onClick={toggleState} disabled={busy}>
-              {issue.state === 'open' ? t("Close issue") : t("Reopen issue")}
-            </button>
+            <div className="button-row">
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setEditTitle(issue.title)
+                  setEditBody(issue.body)
+                  setEditingIssue((v) => !v)
+                }}
+                disabled={busy}
+              >{editingIssue ? t("Cancel") : t("Edit issue")} </button>
+              <button type="button" className={issue.state === 'open' ? 'btn btn-danger' : 'btn btn-primary'} onClick={toggleState} disabled={busy}>
+                {issue.state === 'open' ? t("Close issue") : t("Reopen issue")}
+              </button>
+              <button type="button" className="btn btn-danger" onClick={deleteIssue} disabled={busy}>{t("Delete issue")} </button>
+            </div>
           ) : null
         }
       />
@@ -1245,10 +1561,27 @@ export function IssueDetailPage() {
       <div className="issue-layout">
         <div>
           <section className="card">
-            <div className="issue-body">
-              <ActorLink uri={issue.author} /> <span className="muted small">{t("commented")} {timeAgo(issue.createdAt)}</span>
-              <TextBlock text={issue.body} />
-            </div>
+            {editingIssue ? (
+              <form className="form-stack" onSubmit={saveIssueEdit}>
+                <label>
+                  <span>{t("Title")}</span>
+                  <input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} required maxLength={200} />
+                </label>
+                <label>
+                  <span>{t("Description")}</span>
+                  <textarea value={editBody} onChange={(e) => setEditBody(e.target.value)} rows={6} />
+                </label>
+                <div className="form-actions">
+                  <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? t("Saving…") : t("Save issue")} </button>
+                  <button type="button" className="btn" onClick={() => setEditingIssue(false)}>{t("Cancel")} </button>
+                </div>
+              </form>
+            ) : (
+              <div className="issue-body">
+                <ActorLink uri={issue.author} /> <span className="muted small">{t("commented")} {timeAgo(issue.createdAt)}</span>
+                <TextBlock text={issue.body} />
+              </div>
+            )}
           </section>
           {issue.comments && issue.comments.length > 0 ? (
             <section className="card">
@@ -1258,8 +1591,31 @@ export function IssueDetailPage() {
                   <article key={comment.id} className="comment-item">
                     <div className="comment-head">
                       <ActorLink uri={comment.author} /> <span className="muted small">{timeAgo(comment.createdAt)}</span>
+                      {actor && (actor.uri === comment.author || canWrite) ? (
+                        <span className="button-row">
+                          <button
+                            type="button"
+                            className="btn btn-small"
+                            onClick={() => {
+                              setEditingCommentId(comment.id)
+                              setEditCommentBody(comment.body)
+                            }}
+                          >{t("Edit")} </button>
+                          <button type="button" className="btn btn-small btn-danger" onClick={() => void deleteComment(comment.id)}>{t("Delete")} </button>
+                        </span>
+                      ) : null}
                     </div>
-                    <TextBlock text={comment.body} />
+                    {editingCommentId === comment.id ? (
+                      <form className="form-stack" onSubmit={(event) => void saveCommentEdit(event, comment.id)}>
+                        <textarea value={editCommentBody} onChange={(e) => setEditCommentBody(e.target.value)} rows={3} required />
+                        <div className="form-actions">
+                          <button type="submit" className="btn btn-primary btn-small" disabled={busy}>{t("Save")} </button>
+                          <button type="button" className="btn btn-small" onClick={() => setEditingCommentId(null)}>{t("Cancel")} </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <TextBlock text={comment.body} />
+                    )}
                   </article>
                 ))}
               </div>
@@ -1390,20 +1746,69 @@ export function PullsPage() {
   const [confirmPublish, setConfirmPublish] = useState(false)
   const [draft, setDraft] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [labelFilter, setLabelFilter] = useState('')
+  const [assigneeFilter, setAssigneeFilter] = useState('')
+  const [authorFilter, setAuthorFilter] = useState('')
+  const [milestoneFilter, setMilestoneFilter] = useState('')
+  const [textFilter, setTextFilter] = useState('')
+  const [labels, setLabels] = useState<Label[]>([])
+  const [milestones, setMilestones] = useState<Milestone[]>([])
+  const [mergeQueue, setMergeQueue] = useState<Array<{ pullRequestId: string; number: number; position: number; method: string; state: string }>>([])
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [hasMore, setHasMore] = useState(false)
+  const pageSize = 30
+
+  const buildPullQuery = useCallback((offset: number) => {
+    const params = new URLSearchParams()
+    if (stateFilter !== 'all') params.set('state', stateFilter)
+    if (labelFilter) params.set('label', labelFilter)
+    if (assigneeFilter.trim()) params.set('assignee', assigneeFilter.trim())
+    if (authorFilter.trim()) params.set('author', authorFilter.trim())
+    if (milestoneFilter) params.set('milestone', milestoneFilter)
+    if (textFilter.trim()) params.set('q', textFilter.trim())
+    params.set('limit', String(pageSize))
+    if (offset > 0) params.set('offset', String(offset))
+    return `?${params.toString()}`
+  }, [stateFilter, labelFilter, assigneeFilter, authorFilter, milestoneFilter, textFilter])
 
   const load = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const query = stateFilter === 'all' ? '' : `?state=${stateFilter}`
-      const data = await api.get<{ pulls: PullRequest[] }>(`${base}/pulls${query}`)
-      setPulls(data.pulls || [])
+      const [data, queueData] = await Promise.all([
+        api.get<{ pulls: PullRequest[] }>(`${base}/pulls${buildPullQuery(0)}`),
+        api.get<{ entries: Array<{ pullRequestId: string; number: number; position: number; method: string; state: string }> }>(`${base}/merge-queue`).catch(() => ({ entries: [] })),
+      ])
+      const list = data.pulls || []
+      setPulls(list)
+      setHasMore(list.length === pageSize)
+      setMergeQueue(queueData.entries || [])
     } catch (err) {
       setError(errorMessage(err))
     } finally {
       setLoading(false)
     }
-  }, [base, stateFilter])
+  }, [base, buildPullQuery])
+
+  async function loadMorePulls() {
+    setLoadingMore(true)
+    setError(null)
+    try {
+      const data = await api.get<{ pulls: PullRequest[] }>(`${base}/pulls${buildPullQuery(pulls.length)}`)
+      const list = data.pulls || []
+      setPulls((current) => [...current, ...list])
+      setHasMore(list.length === pageSize)
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setLoadingMore(false)
+    }
+  }
+
+  useEffect(() => {
+    api.get<{ labels: Label[] }>(`${base}/labels`).then((d) => setLabels(d.labels || [])).catch(() => setLabels([]))
+    api.get<{ milestones: Milestone[] }>(`${base}/milestones`).then((d) => setMilestones(d.milestones || [])).catch(() => setMilestones([]))
+  }, [base])
 
   useEffect(() => {
     void load()
@@ -1502,7 +1907,74 @@ export function PullsPage() {
           </button>
         ))}
       </div>
+      <form
+        className="card form-card filter-form"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void load()
+        }}
+      >
+        <div className="form-grid">
+          <label>
+            <span>{t("Search")}</span>
+            <input value={textFilter} onChange={(e) => setTextFilter(e.target.value)} placeholder={t("Title or body…")} />
+          </label>
+          <label>
+            <span>{t("Label")}</span>
+            <select value={labelFilter} onChange={(e) => setLabelFilter(e.target.value)}>
+              <option value="">{t("Any label")}</option>
+              {labels.map((label) => (
+                <option key={label.id} value={label.name}>{label.name}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>{t("Assignee")}</span>
+            <input value={assigneeFilter} onChange={(e) => setAssigneeFilter(e.target.value)} placeholder="username" />
+          </label>
+          <label>
+            <span>{t("Author")}</span>
+            <input value={authorFilter} onChange={(e) => setAuthorFilter(e.target.value)} placeholder="username" />
+          </label>
+          <label>
+            <span>{t("Milestone")}</span>
+            <select value={milestoneFilter} onChange={(e) => setMilestoneFilter(e.target.value)}>
+              <option value="">{t("Any milestone")}</option>
+              {milestones.map((milestone) => (
+                <option key={milestone.id} value={milestone.title}>#{milestone.number} {milestone.title}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="form-actions">
+          <button type="submit" className="btn btn-small btn-primary">{t("Apply filters")} </button>
+          <button
+            type="button"
+            className="btn btn-small"
+            onClick={() => {
+              setLabelFilter('')
+              setAssigneeFilter('')
+              setAuthorFilter('')
+              setMilestoneFilter('')
+              setTextFilter('')
+            }}
+          >{t("Clear filters")} </button>
+        </div>
+      </form>
       {error && !showNew ? <ErrorBanner message={error} /> : null}
+      {mergeQueue.length > 0 ? (
+        <section className="card">
+          <h2>{t("Merge queue")}</h2>
+          <ol className="commit-list">
+            {mergeQueue.map((entry) => (
+              <li key={entry.pullRequestId}>
+                <Link to={`/${repo.owner.username}/${repo.name}/pulls/${entry.number}`}>#{entry.number}</Link>
+                <span className="muted small"> · {entry.method} · {entry.state}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
       {loading ? (
         <LoadingBlock />
       ) : pulls.length === 0 ? (
@@ -1526,6 +1998,13 @@ export function PullsPage() {
               </div>
             </article>
           ))}
+          {hasMore ? (
+            <div className="form-actions">
+              <button type="button" className="btn" onClick={() => void loadMorePulls()} disabled={loadingMore}>
+                {loadingMore ? t("Loading…") : t("Load more")}
+              </button>
+            </div>
+          ) : null}
         </div>
       )}
     </div>
@@ -1551,6 +2030,17 @@ export function PullDetailPage() {
   const [commentLine, setCommentLine] = useState('')
   const [commentBusy, setCommentBusy] = useState(false)
   const [queued, setQueued] = useState(false)
+  const [editingPR, setEditingPR] = useState(false)
+  const [editTitle, setEditTitle] = useState('')
+  const [editBody, setEditBody] = useState('')
+  const [editDraft, setEditDraft] = useState(false)
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null)
+  const [editCommentBody, setEditCommentBody] = useState('')
+  const [repoLabels, setRepoLabels] = useState<Label[]>([])
+  const [repoMilestones, setRepoMilestones] = useState<Milestone[]>([])
+  const [selectedLabel, setSelectedLabel] = useState('')
+  const [assignee, setAssignee] = useState('')
+  const [selectedMilestone, setSelectedMilestone] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -1575,11 +2065,23 @@ export function PullDetailPage() {
     void load()
   }, [load])
 
+  useEffect(() => {
+    if (!canWrite) return
+    api.get<{ labels: Label[] }>(`${base}/labels`).then((data) => setRepoLabels(data.labels || [])).catch(() => setRepoLabels([]))
+    api.get<{ milestones: Milestone[] }>(`${base}/milestones`).then((data) => setRepoMilestones(data.milestones || [])).catch(() => setRepoMilestones([]))
+  }, [base, canWrite])
+
+  useEffect(() => {
+    setSelectedMilestone(pr?.milestone?.id || '')
+  }, [pr?.milestone?.id])
+
   if (loading) return <LoadingBlock />
   if (error) return <ErrorBanner message={error} />
   if (!pr) return <EmptyState title={t("Pull request not found")} />
 
   const canClose = Boolean(actor && pr.state === 'open' && (canWrite || actor.uri === pr.author))
+  const canReopen = Boolean(actor && pr.state === 'closed' && (canWrite || actor.uri === pr.author))
+  const canEditPR = Boolean(actor && pr.state === 'open' && (canWrite || actor.uri === pr.author))
   const canMarkReady = Boolean(actor && pr.state === 'open' && pr.draft && (canWrite || actor.uri === pr.author))
 
   async function addReview(event: FormEvent) {
@@ -1591,6 +2093,138 @@ export function PullDetailPage() {
       await api.post<Review>(`${base}/pulls/${number}/reviews`, { state: reviewState, body: reviewBody })
       setReviewBody('')
       setMessage(t("Review submitted."))
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function savePREdit(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    setError(null)
+    setMessage(null)
+    try {
+      await api.patch<PullRequest>(`${base}/pulls/${number}`, { title: editTitle, body: editBody, draft: editDraft })
+      setEditingPR(false)
+      setMessage(t("Pull request updated."))
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function reopenPull() {
+    setBusy(true)
+    setError(null)
+    setMessage(null)
+    try {
+      await api.post<PullRequest>(`${base}/pulls/${number}/reopen`)
+      setMessage(t("Pull request reopened."))
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function dismissReview(reviewId: string) {
+    if (!window.confirm(t("Dismiss this review?"))) return
+    setBusy(true)
+    setError(null)
+    try {
+      await api.post(`${base}/pulls/${number}/reviews/${encodeURIComponent(reviewId)}/dismiss`)
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function addPRLabel() {
+    if (!selectedLabel) return
+    setBusy(true)
+    setError(null)
+    try {
+      await api.post(`${base}/pulls/${number}/labels`, { labelId: selectedLabel })
+      setSelectedLabel('')
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function removePRLabel(labelId: string) {
+    setBusy(true)
+    setError(null)
+    try {
+      await api.delete(`${base}/pulls/${number}/labels/${encodeURIComponent(labelId)}`)
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function addPRAssignee(event: FormEvent) {
+    event.preventDefault()
+    if (!assignee.trim()) return
+    setBusy(true)
+    setError(null)
+    try {
+      await api.post(`${base}/pulls/${number}/assignees`, { username: assignee.trim() })
+      setAssignee('')
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function removePRAssignee(username: string) {
+    setBusy(true)
+    setError(null)
+    try {
+      await api.delete(`${base}/pulls/${number}/assignees/${encodeURIComponent(username)}`)
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function updatePRMilestone() {
+    setBusy(true)
+    setError(null)
+    try {
+      await api.patch(`${base}/pulls/${number}/metadata`, { milestone: selectedMilestone || null })
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function savePRCommentEdit(event: FormEvent, commentId: string) {
+    event.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      await api.patch(`${base}/pulls/${number}/comments/${encodeURIComponent(commentId)}`, { body: editCommentBody })
+      setEditingCommentId(null)
+      setEditCommentBody('')
       await load()
     } catch (err) {
       setError(errorMessage(err))
@@ -1756,8 +2390,24 @@ export function PullDetailPage() {
                 <button type="button" className="btn btn-primary" onClick={mergePull} disabled={busy || pr.draft}>{t("Merge pull request")} </button>
               </>
             ) : null}
+            {canEditPR ? (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setEditTitle(pr.title)
+                  setEditBody(pr.body)
+                  setEditDraft(pr.draft)
+                  setEditingPR((v) => !v)
+                }}
+                disabled={busy}
+              >{editingPR ? t("Cancel") : t("Edit pull request")} </button>
+            ) : null}
             {canClose ? (
               <button type="button" className="btn btn-danger" onClick={closePull} disabled={busy}>{t("Close")} </button>
+            ) : null}
+            {canReopen ? (
+              <button type="button" className="btn btn-primary" onClick={reopenPull} disabled={busy}>{t("Reopen")} </button>
             ) : null}
           </div>
         }
@@ -1767,7 +2417,28 @@ export function PullDetailPage() {
       <div className="pr-layout">
         <div>
           <section className="card">
-            <TextBlock text={pr.body} />
+            {editingPR ? (
+              <form className="form-stack" onSubmit={savePREdit}>
+                <label>
+                  <span>{t("Title")}</span>
+                  <input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} required maxLength={200} />
+                </label>
+                <label>
+                  <span>{t("Description")}</span>
+                  <textarea value={editBody} onChange={(e) => setEditBody(e.target.value)} rows={6} />
+                </label>
+                <label className="checkbox-row">
+                  <input type="checkbox" checked={editDraft} onChange={(e) => setEditDraft(e.target.checked)} />
+                  <span>{t("Draft")}</span>
+                </label>
+                <div className="form-actions">
+                  <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? t("Saving…") : t("Save pull request")} </button>
+                  <button type="button" className="btn" onClick={() => setEditingPR(false)}>{t("Cancel")} </button>
+                </div>
+              </form>
+            ) : (
+              <TextBlock text={pr.body} />
+            )}
             <dl className="meta-list compact">
               <div>
                 <dt>{t("Source")}</dt>
@@ -1821,9 +2492,29 @@ export function PullDetailPage() {
                         </span>
                       ) : null}
                     </div>
-                    <TextBlock text={comment.body} />
+                    {editingCommentId === comment.id ? (
+                      <form className="form-stack" onSubmit={(event) => void savePRCommentEdit(event, comment.id)}>
+                        <textarea value={editCommentBody} onChange={(e) => setEditCommentBody(e.target.value)} rows={3} required />
+                        <div className="form-actions">
+                          <button type="submit" className="btn btn-primary btn-small" disabled={busy}>{t("Save")} </button>
+                          <button type="button" className="btn btn-small" onClick={() => setEditingCommentId(null)}>{t("Cancel")} </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <TextBlock text={comment.body} />
+                    )}
                     {actor && (actor.uri === comment.author || canWrite) ? (
-                      <button type="button" className="btn btn-small btn-danger" onClick={() => void deletePRComment(comment.id)}>{t("Delete")} </button>
+                      <span className="button-row">
+                        <button
+                          type="button"
+                          className="btn btn-small"
+                          onClick={() => {
+                            setEditingCommentId(comment.id)
+                            setEditCommentBody(comment.body)
+                          }}
+                        >{t("Edit")} </button>
+                        <button type="button" className="btn btn-small btn-danger" onClick={() => void deletePRComment(comment.id)}>{t("Delete")} </button>
+                      </span>
                     ) : null}
                   </article>
                 ))}
@@ -1927,6 +2618,72 @@ export function PullDetailPage() {
         </div>
 
         <aside>
+          <section className="card">
+            <h3>{t("Milestone")}</h3>
+            {pr.milestone ? (
+              <div className="milestone-current">
+                <strong>{pr.milestone.title}</strong> <span className="muted small">#{pr.milestone.number}</span>
+              </div>
+            ) : (
+              <span className="muted small">{t("No milestone")}</span>
+            )}
+            {canWrite ? (
+              <div className="inline-form">
+                <select value={selectedMilestone} onChange={(e) => setSelectedMilestone(e.target.value)} aria-label={t("Select milestone")}>
+                  <option value="">{t("No milestone")}</option>
+                  {repoMilestones.map((milestone) => (
+                    <option key={milestone.id} value={milestone.id}>#{milestone.number} {milestone.title}</option>
+                  ))}
+                </select>
+                <button type="button" className="btn btn-small" onClick={updatePRMilestone} disabled={busy}>{t("Set")} </button>
+              </div>
+            ) : null}
+          </section>
+          <section className="card">
+            <h3>{t("Labels")}</h3>
+            <div className="issue-labels">
+              {(pr.labels || []).length === 0 ? <span className="muted small">{t("None")}</span> : null}
+              {(pr.labels || []).map((label) => (
+                <span key={label.id} className="label-chip" style={{ borderColor: `#${label.color}` }}>
+                  {label.name}
+                  {canWrite ? (
+                    <button type="button" className="chip-remove" aria-label={`Remove ${label.name}`} onClick={() => void removePRLabel(label.id)}>×</button>
+                  ) : null}
+                </span>
+              ))}
+            </div>
+            {canWrite ? (
+              <div className="inline-form">
+                <select value={selectedLabel} onChange={(e) => setSelectedLabel(e.target.value)} aria-label={t("Select label")}>
+                  <option value="">{t("Add label…")}</option>
+                  {repoLabels.filter((label) => !(pr.labels || []).some((l) => l.id === label.id)).map((label) => (
+                    <option key={label.id} value={label.id}>{label.name}</option>
+                  ))}
+                </select>
+                <button type="button" className="btn btn-small" onClick={addPRLabel} disabled={!selectedLabel || busy}>{t("Add")} </button>
+              </div>
+            ) : null}
+          </section>
+          <section className="card">
+            <h3>{t("Assignees")}</h3>
+            <div className="assignee-list">
+              {(pr.assignees || []).length === 0 ? <span className="muted small">{t("Unassigned")}</span> : null}
+              {(pr.assignees || []).map((uri) => (
+                <span key={uri} className="assignee-chip">
+                  <ActorLink uri={uri} />
+                  {canWrite ? (
+                    <button type="button" className="chip-remove" aria-label={t("Remove assignee")} onClick={() => void removePRAssignee(uri.split('/').pop() || '')}>×</button>
+                  ) : null}
+                </span>
+              ))}
+            </div>
+            {canWrite ? (
+              <form className="inline-form" onSubmit={addPRAssignee}>
+                <input value={assignee} onChange={(e) => setAssignee(e.target.value)} placeholder="username" />
+                <button type="submit" className="btn btn-small" disabled={busy}>{t("Assign")} </button>
+              </form>
+            ) : null}
+          </section>
           {pr.checks && pr.checks.length > 0 ? (
             <section className="card">
               <h3>{t("Checks (")}{pr.checks.length})</h3>
@@ -1961,7 +2718,11 @@ export function PullDetailPage() {
                     </div>
                     {review.body ? <TextBlock text={review.body} /> : null}
                     <span className="muted small">{t("on")} <code>{shortSHA(review.commitSha)}</code> · {timeAgo(review.createdAt)}
+                      {review.dismissedAt ? ` · ${t("dismissed")}` : ''}
                     </span>
+                    {actor && !review.dismissedAt && (actor.uri === review.reviewer || canWrite) ? (
+                      <button type="button" className="btn btn-small" onClick={() => void dismissReview(review.id)} disabled={busy}>{t("Dismiss")} </button>
+                    ) : null}
                   </article>
                 ))}
               </div>
@@ -2084,6 +2845,11 @@ export function ReleasesPage() {
   const [draft, setDraft] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [editingReleaseId, setEditingReleaseId] = useState<string | null>(null)
+  const [editName, setEditName] = useState('')
+  const [editBody, setEditBody] = useState('')
+  const [editPrerelease, setEditPrerelease] = useState(false)
+  const [editDraft, setEditDraft] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -2130,6 +2896,26 @@ export function ReleasesPage() {
       await load()
     } catch (err) {
       setError(errorMessage(err))
+    }
+  }
+
+  async function saveReleaseEdit(event: FormEvent, release: Release) {
+    event.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      await api.patch(`${base}/releases/${encodeURIComponent(release.id)}`, {
+        name: editName,
+        body: editBody,
+        prerelease: editPrerelease,
+        draft: editDraft,
+      })
+      setEditingReleaseId(null)
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -2228,11 +3014,51 @@ export function ReleasesPage() {
                     {release.draft ? (
                       <button type="button" className="btn btn-small btn-primary" onClick={() => void publishRelease(release)}>{t("Publish")} </button>
                     ) : null}
+                    <button
+                      type="button"
+                      className="btn btn-small"
+                      onClick={() => {
+                        setEditingReleaseId(release.id)
+                        setEditName(release.name)
+                        setEditBody(release.body)
+                        setEditPrerelease(release.prerelease)
+                        setEditDraft(release.draft)
+                      }}
+                    >{t("Edit")} </button>
                     <button type="button" className="btn btn-small btn-danger" onClick={() => void deleteRelease(release)}>{t("Delete")} </button>
                   </div>
                 ) : null}
               </div>
-              {release.body ? <TextBlock text={release.body} /> : <p className="muted">{t("No release notes.")}</p>}
+              {editingReleaseId === release.id ? (
+                <form className="form-stack" onSubmit={(event) => void saveReleaseEdit(event, release)}>
+                  <label>
+                    <span>{t("Release name")}</span>
+                    <input value={editName} onChange={(e) => setEditName(e.target.value)} />
+                  </label>
+                  <label>
+                    <span>{t("Release notes")}</span>
+                    <textarea value={editBody} onChange={(e) => setEditBody(e.target.value)} rows={5} />
+                  </label>
+                  <div className="button-row">
+                    <label className="inline-check">
+                      <input type="checkbox" checked={editPrerelease} onChange={(e) => setEditPrerelease(e.target.checked)} />
+                      <span>{t("Pre-release")}</span>
+                    </label>
+                    <label className="inline-check">
+                      <input type="checkbox" checked={editDraft} onChange={(e) => setEditDraft(e.target.checked)} />
+                      <span>{t("Draft")}</span>
+                    </label>
+                  </div>
+                  <div className="form-actions">
+                    <button type="submit" className="btn btn-primary btn-small" disabled={busy}>{t("Save")} </button>
+                    <button type="button" className="btn btn-small" onClick={() => setEditingReleaseId(null)}>{t("Cancel")} </button>
+                  </div>
+                </form>
+              ) : release.body ? (
+                <TextBlock text={release.body} />
+              ) : (
+                <p className="muted">{t("No release notes.")}</p>
+              )}
               <ReleaseAssetList base={base} release={release} canWrite={canWrite} onChanged={load} />
             </article>
           ))}
@@ -2659,6 +3485,12 @@ export function RepoSettingsPage() {
   const [labelColor, setLabelColor] = useState('6366f1')
   const [labelDescription, setLabelDescription] = useState('')
   const [editingLabelId, setEditingLabelId] = useState<string | null>(null)
+  const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null)
+  const [editingMilestoneNumber, setEditingMilestoneNumber] = useState<number | null>(null)
+  const [repoName, setRepoName] = useState(repo.name)
+  const [repoOwner, setRepoOwner] = useState(repo.owner.username)
+  const [lfsLocks, setLfsLocks] = useState<Array<{ id: string; path: string; owner: { name: string }; locked_at: string }>>([])
+  const [lfsLockPath, setLfsLockPath] = useState('')
 
   const loadMembers = useCallback(async () => {
     if (!canAdmin) return
@@ -2739,7 +3571,23 @@ export function RepoSettingsPage() {
     setAcceptRemote(repo.acceptRemoteContributions)
     setTopics((repo.topics || []).join(', '))
     setArchived(Boolean(repo.archived))
+    setRepoName(repo.name)
+    setRepoOwner(repo.owner.username)
   }, [repo])
+
+  const loadLFSLocks = useCallback(async () => {
+    if (!canAdmin) return
+    try {
+      const data = await api.get<{ locks: Array<{ id: string; path: string; owner: { name: string }; locked_at: string }> }>(`${base}/lfs-locks`)
+      setLfsLocks(data.locks || [])
+    } catch {
+      setLfsLocks([])
+    }
+  }, [base, canAdmin])
+
+  useEffect(() => {
+    void loadLFSLocks()
+  }, [loadLFSLocks])
 
   if (!canAdmin) {
     return (
@@ -2755,24 +3603,65 @@ export function RepoSettingsPage() {
     setError(null)
     setMessage(null)
     try {
-      await api.patch<Repository>(base, {
+      const updated = await api.patch<Repository>(base, {
         description,
         homepageUrl,
         visibility,
         defaultBranch,
         acceptRemoteContributions: acceptRemote,
         archived,
+        name: repoName,
+        owner: repoOwner,
         topics: topics
           .split(',')
           .map((topic) => topic.trim())
           .filter(Boolean),
       })
       await reloadRepo()
+      if (updated.owner.username !== repo.owner.username || updated.name !== repo.name) {
+        window.location.href = `/${updated.owner.username}/${updated.name}/settings`
+        return
+      }
       setMessage(t("Repository settings saved."))
     } catch (err) {
       setError(errorMessage(err))
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function deleteRepository() {
+    if (!window.confirm(t('Delete repository {repo}? This cannot be undone.', { repo: `${repo.owner.username}/${repo.name}` }))) return
+    setBusy(true)
+    setError(null)
+    try {
+      await api.delete(base)
+      window.location.href = '/'
+    } catch (err) {
+      setError(errorMessage(err))
+      setBusy(false)
+    }
+  }
+
+  async function createLFSLock(event: FormEvent) {
+    event.preventDefault()
+    setError(null)
+    try {
+      await api.post(`${base}/lfs-locks`, { path: lfsLockPath })
+      setLfsLockPath('')
+      await loadLFSLocks()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function unlockLFSLock(id: string) {
+    setError(null)
+    try {
+      await api.delete(`${base}/lfs-locks/${encodeURIComponent(id)}`)
+      await loadLFSLocks()
+    } catch (err) {
+      setError(errorMessage(err))
     }
   }
 
@@ -2877,15 +3766,39 @@ export function RepoSettingsPage() {
     setError(null)
     setMessage(null)
     try {
-      await api.post(`${base}/issue-templates`, { name: templateName, title: templateTitle, body: templateBody })
+      if (editingTemplateId) {
+        await api.patch(`${base}/issue-templates/${encodeURIComponent(editingTemplateId)}`, {
+          name: templateName,
+          title: templateTitle,
+          body: templateBody,
+        })
+        setEditingTemplateId(null)
+        setMessage(t("Issue template updated."))
+      } else {
+        await api.post(`${base}/issue-templates`, { name: templateName, title: templateTitle, body: templateBody })
+        setMessage(t("Issue template created."))
+      }
       setTemplateName('')
       setTemplateTitle('')
       setTemplateBody('')
-      setMessage(t("Issue template created."))
       await loadIssueExtras()
     } catch (err) {
       setError(errorMessage(err))
     }
+  }
+
+  function editTemplate(template: IssueTemplate) {
+    setEditingTemplateId(template.id)
+    setTemplateName(template.name)
+    setTemplateTitle(template.title)
+    setTemplateBody(template.body)
+  }
+
+  function cancelTemplateEdit() {
+    setEditingTemplateId(null)
+    setTemplateName('')
+    setTemplateTitle('')
+    setTemplateBody('')
   }
 
   async function deleteTemplate(id: string) {
@@ -2904,15 +3817,52 @@ export function RepoSettingsPage() {
     setError(null)
     setMessage(null)
     try {
-      await api.post(`${base}/milestones`, {
-        title: milestoneTitle,
-        description: milestoneDescription,
-        dueOn: milestoneDue || null,
-      })
+      if (editingMilestoneNumber !== null) {
+        await api.patch(`${base}/milestones/${editingMilestoneNumber}`, {
+          title: milestoneTitle,
+          description: milestoneDescription,
+          dueOn: milestoneDue || null,
+        })
+        setEditingMilestoneNumber(null)
+        setMessage(t("Milestone updated."))
+      } else {
+        await api.post(`${base}/milestones`, {
+          title: milestoneTitle,
+          description: milestoneDescription,
+          dueOn: milestoneDue || null,
+        })
+        setMessage(t("Milestone created."))
+      }
       setMilestoneTitle('')
       setMilestoneDescription('')
       setMilestoneDue('')
-      setMessage(t("Milestone created."))
+      await loadIssueExtras()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  function editMilestone(milestone: Milestone) {
+    setEditingMilestoneNumber(milestone.number)
+    setMilestoneTitle(milestone.title)
+    setMilestoneDescription(milestone.description)
+    setMilestoneDue(milestone.dueOn ? milestone.dueOn.slice(0, 10) : '')
+  }
+
+  function cancelMilestoneEdit() {
+    setEditingMilestoneNumber(null)
+    setMilestoneTitle('')
+    setMilestoneDescription('')
+    setMilestoneDue('')
+  }
+
+  async function deleteMilestone(number: number) {
+    if (!window.confirm(t('Delete milestone #{number}?', { number }))) return
+    setError(null)
+    setMessage(null)
+    try {
+      await api.delete(`${base}/milestones/${number}`)
+      setMessage(t("Milestone deleted."))
       await loadIssueExtras()
     } catch (err) {
       setError(errorMessage(err))
@@ -3007,6 +3957,16 @@ export function RepoSettingsPage() {
       <ErrorBanner message={error} />
       <SuccessBanner message={message} />
       <form className="card form-card" onSubmit={saveSettings}>
+        <div className="form-grid">
+          <label>
+            <span>{t("Repository name")}</span>
+            <input value={repoName} onChange={(e) => setRepoName(e.target.value)} required />
+          </label>
+          <label>
+            <span>{t("Owner (username or organization slug)")}</span>
+            <input value={repoOwner} onChange={(e) => setRepoOwner(e.target.value)} required />
+          </label>
+        </div>
         <label>
           <span>{t("Description")}</span>
           <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} maxLength={2000} />
@@ -3277,7 +4237,12 @@ export function RepoSettingsPage() {
             <textarea value={templateBody} onChange={(e) => setTemplateBody(e.target.value)} rows={3} placeholder={t("Steps to reproduce…")} />
           </label>
           <div className="form-actions">
-            <button type="submit" className="btn btn-primary">{t("Create template")} </button>
+            <button type="submit" className="btn btn-primary">
+              {editingTemplateId ? t("Update template") : t("Create template")}
+            </button>
+            {editingTemplateId ? (
+              <button type="button" className="btn" onClick={cancelTemplateEdit}>{t("Cancel")} </button>
+            ) : null}
           </div>
         </form>
         {templates.length > 0 ? (
@@ -3292,7 +4257,10 @@ export function RepoSettingsPage() {
                     <td>{template.name}</td>
                     <td>{template.title || '—'}</td>
                     <td>
-                      <button type="button" className="btn btn-small btn-danger" onClick={() => deleteTemplate(template.id)}>{t("Delete")} </button>
+                      <div className="button-row">
+                        <button type="button" className="btn btn-small" onClick={() => editTemplate(template)}>{t("Edit")} </button>
+                        <button type="button" className="btn btn-small btn-danger" onClick={() => deleteTemplate(template.id)}>{t("Delete")} </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -3322,7 +4290,12 @@ export function RepoSettingsPage() {
             <textarea value={milestoneDescription} onChange={(e) => setMilestoneDescription(e.target.value)} rows={2} />
           </label>
           <div className="form-actions">
-            <button type="submit" className="btn btn-primary">{t("Create milestone")} </button>
+            <button type="submit" className="btn btn-primary">
+              {editingMilestoneNumber !== null ? t("Update milestone") : t("Create milestone")}
+            </button>
+            {editingMilestoneNumber !== null ? (
+              <button type="button" className="btn" onClick={cancelMilestoneEdit}>{t("Cancel")} </button>
+            ) : null}
           </div>
         </form>
         {milestones.length === 0 ? (
@@ -3341,9 +4314,13 @@ export function RepoSettingsPage() {
                     <td>{t(milestone.state)}</td>
                     <td>{milestone.dueOn || '—'}</td>
                     <td>
-                      <button type="button" className="btn btn-small" onClick={() => toggleMilestone(milestone)}>
-                        {milestone.state === 'open' ? t("Close") : t("Reopen")}
-                      </button>
+                      <div className="button-row">
+                        <button type="button" className="btn btn-small" onClick={() => toggleMilestone(milestone)}>
+                          {milestone.state === 'open' ? t("Close") : t("Reopen")}
+                        </button>
+                        <button type="button" className="btn btn-small" onClick={() => editMilestone(milestone)}>{t("Edit")} </button>
+                        <button type="button" className="btn btn-small btn-danger" onClick={() => void deleteMilestone(milestone.number)}>{t("Delete")} </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -3401,6 +4378,36 @@ export function RepoSettingsPage() {
 
       <DeployKeysSettings base={base} />
       <WebhooksSettings base={base} />
+      <section className="card form-card">
+        <h2>{t("Git LFS locks")}</h2>
+        <p className="muted">{t("View and manage file locks created by git lfs lock.")}</p>
+        {lfsLocks.length === 0 ? (
+          <p className="muted small">{t("No LFS locks.")}</p>
+        ) : (
+          <table className="table">
+            <thead><tr><th>{t("Path")}</th><th>{t("Owner")}</th><th>{t("Locked")}</th><th /></tr></thead>
+            <tbody>
+              {lfsLocks.map((lock) => (
+                <tr key={lock.id}>
+                  <td className="mono-wrap">{lock.path}</td>
+                  <td>{lock.owner.name}</td>
+                  <td>{formatDate(lock.locked_at)}</td>
+                  <td><button type="button" className="btn btn-small btn-danger" onClick={() => void unlockLFSLock(lock.id)}>{t("Unlock")} </button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <form className="inline-form" onSubmit={createLFSLock}>
+          <input value={lfsLockPath} onChange={(e) => setLfsLockPath(e.target.value)} placeholder="assets/model.bin" required />
+          <button type="submit" className="btn btn-small">{t("Create lock")} </button>
+        </form>
+      </section>
+      <section className="card form-card danger-zone">
+        <h2>{t("Delete repository")}</h2>
+        <p className="muted">{t("Soft-deletes the repository. This cannot be undone from the UI.")}</p>
+        <button type="button" className="btn btn-danger" onClick={() => void deleteRepository()} disabled={busy}>{t("Delete repository")} </button>
+      </section>
     </div>
   )
 }
